@@ -7,6 +7,7 @@ struct FicheView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(\.openURL) private var ouvrir
     @State private var apercu: URL?
+    @State private var saisieProprio = false
 
     /// La séance telle que la dernière synchronisation l'a ramenée (« Arrivé » et « Terminé » compris).
     private var actuelle: RendezVous { magasin.rendezVous.first { $0.id == seance.id } ?? seance }
@@ -51,8 +52,20 @@ struct FicheView: View {
 
             Section("Contacts") {
                 CartePersonne(titre: seance.client.nom ?? "Client", telephone: seance.client.telephone, courriel: seance.client.courriel)
-                if let proprio = seance.proprietaire {
+                if let proprio = actuelle.proprietaire {
                     CartePersonne(titre: "\(proprio.nom ?? "Propriétaire") (propriétaire)", telephone: proprio.contact, courriel: nil)
+                }
+                if let attente = magasin.proprietaireEnAttente(de: actuelle) {
+                    Label("\(attente.coordonnees ?? "Propriétaire") : en attente de réseau, sera envoyé plus tard.", systemImage: "wifi.slash")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                } else if let adresse = actuelle.proprietaire?.photosA, !adresse.isEmpty {
+                    Label("Photos et demande d’avis : \(adresse)", systemImage: "paperplane")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Button { saisieProprio = true } label: {
+                    Label(actuelle.proprietaire?.photosA == nil ? "Ajouter le propriétaire sur place" : "Changer les coordonnées du propriétaire", systemImage: "person.badge.plus")
                 }
             }
 
@@ -81,7 +94,62 @@ struct FicheView: View {
         .navigationTitle(seance.debut.map(Format.heure) ?? "Séance")
         .navigationBarTitleDisplayMode(.inline)
         .quickLookPreview($apercu)
+        .sheet(isPresented: $saisieProprio) {
+            SaisieProprietaire(seance: actuelle)
+        }
         .refreshable { await magasin.synchroniser() }
+    }
+}
+
+/// Le propriétaire rencontré sur place (Guillaume, 29 nov.) : son nom et son courriel ou son cellulaire.
+private struct SaisieProprietaire: View {
+    let seance: RendezVous
+
+    @Environment(Magasin.self) private var magasin
+    @Environment(\.dismiss) private var fermer
+    @State private var nom = ""
+    @State private var coordonnees = ""
+
+    /// Un courriel, ou un numéro à dix chiffres ; le serveur vérifie pour de bon.
+    private var valide: Bool {
+        let texte = coordonnees.trimmingCharacters(in: .whitespacesAndNewlines)
+        if texte.contains("@") { return texte.contains(".") && !texte.contains(" ") && texte.count >= 6 }
+        return texte.filter(\.isNumber).count >= 10
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Nom", text: $nom)
+                        .textContentType(.name)
+                    TextField("Courriel ou cellulaire", text: $coordonnees)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } footer: {
+                    Text("Il recevra ses photos à la livraison, puis la demande d’avis quelques jours après.")
+                }
+            }
+            .navigationTitle("Propriétaire")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuler") { fermer() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer") {
+                        Task { await magasin.noterProprietaire(seance, nom: nom, coordonnees: coordonnees) }
+                        fermer()
+                    }
+                    .disabled(!valide)
+                }
+            }
+            .onAppear {
+                nom = seance.proprietaire?.nom ?? ""
+                coordonnees = seance.proprietaire?.photosA ?? ""
+            }
+        }
     }
 }
 

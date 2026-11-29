@@ -28,7 +28,7 @@ final class ModelesTests: XCTestCase {
           "forfait": null, "ajouts": [], "prix": 300,
           "precisions": null, "note_planification": null,
           "client": {"nom": null, "telephone": null, "courriel": null},
-          "proprietaire": {"nom": "Marc", "contact": "514 555-0000"}, "sur_place": null, "qui_sur_place": null, "code_recu": false,
+          "proprietaire": {"nom": "Marc", "contact": "514 555-0000", "photos_a": "marc@exemple.test"}, "sur_place": null, "qui_sur_place": null, "code_recu": false,
           "pieces": []
         }
       ]

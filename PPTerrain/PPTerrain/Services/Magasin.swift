@@ -3,15 +3,18 @@ import Foundation
 import Observation
 import UIKit
 
-/// « Arrivé » ou « Terminé », gardé sur le iPhone tant que le serveur ne l'a pas reçu.
+/// « Arrivé », « Terminé » ou le propriétaire noté sur place, gardé sur le iPhone tant que le serveur ne l'a pas reçu.
 struct Geste: Codable, Hashable {
-    enum Sorte: String, Codable { case arrivee, termine }
+    enum Sorte: String, Codable { case arrivee, termine, proprietaire }
 
     let rendezVous: Int
     let sorte: Sorte
     let a: Date
     var km: Double?
     var minutes: Int?
+    /// Pour le propriétaire seulement : son nom, et son courriel ou son cellulaire.
+    var nom: String?
+    var coordonnees: String?
 }
 
 /// La semaine et ses fichiers, gardés sur le iPhone pour les endroits sans réseau.
@@ -224,6 +227,20 @@ final class Magasin {
         await ajouter(geste)
     }
 
+    /// Le propriétaire rencontré sur place (Guillaume, 29 nov.) : il recevra ses photos, puis la demande d'avis.
+    /// Sans réseau, la saisie attend comme « Arrivé » et part à la prochaine synchronisation.
+    func noterProprietaire(_ seance: RendezVous, nom: String, coordonnees: String) async {
+        gestes.removeAll { $0.rendezVous == seance.id && $0.sorte == .proprietaire }
+        let nom = nom.trimmingCharacters(in: .whitespacesAndNewlines)
+        await ajouter(Geste(rendezVous: seance.id, sorte: .proprietaire, a: .now, nom: nom.isEmpty ? nil : nom, coordonnees: coordonnees.trimmingCharacters(in: .whitespacesAndNewlines)))
+        await synchroniser()
+    }
+
+    /// Le propriétaire saisi qui n'est pas encore rendu au serveur.
+    func proprietaireEnAttente(de seance: RendezVous) -> Geste? {
+        gestes.last { $0.rendezVous == seance.id && $0.sorte == .proprietaire }
+    }
+
     /// Le bouton de la tuile : rien si le geste est déjà fait (touché deux fois, ou le GPS l'a devancé).
     func toucher(seance id: Int, termine: Bool) async {
         guard let seance = rendezVous.first(where: { $0.id == id }) else { return }
@@ -281,6 +298,9 @@ final class Magasin {
             case .termine:
                 if let km = geste.km { corps["retour_km"] = (km * 10).rounded() / 10 }
                 if let minutes = geste.minutes { corps["retour_minutes"] = minutes }
+            case .proprietaire:
+                corps = ["coordonnees": geste.coordonnees ?? ""]
+                if let nom = geste.nom { corps["nom"] = nom }
             }
             requete.httpBody = try? JSONSerialization.data(withJSONObject: corps)
 

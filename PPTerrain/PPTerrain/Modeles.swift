@@ -142,6 +142,8 @@ struct RendezVous: Codable, Identifiable, Hashable {
     struct Proprietaire: Codable, Hashable {
         let nom: String?
         let contact: String?
+        /// Où partiront ses photos et la demande d'avis, quand c'est prévu.
+        let photosA: String?
     }
 
     var enAttente: Bool { statut == "en_attente" }
