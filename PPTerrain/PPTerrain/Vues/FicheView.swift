@@ -55,7 +55,9 @@ struct FicheView: View {
                 if let proprio = actuelle.proprietaire {
                     CartePersonne(titre: "\(proprio.nom ?? "Propriétaire") (propriétaire)", telephone: proprio.contact, courriel: nil)
                 }
-                if let attente = magasin.proprietaireEnAttente(de: actuelle) {
+                if actuelle.proprieteRetiree == true {
+                    EmptyView()
+                } else if let attente = magasin.proprietaireEnAttente(de: actuelle) {
                     Label("\(attente.coordonnees ?? "Propriétaire") : en attente de réseau, sera envoyé plus tard.", systemImage: "wifi.slash")
                         .font(.footnote)
                         .foregroundStyle(.orange)
@@ -64,8 +66,10 @@ struct FicheView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Button { saisieProprio = true } label: {
-                    Label(actuelle.proprietaire?.photosA == nil ? "Ajouter le propriétaire sur place" : "Changer les coordonnées du propriétaire", systemImage: "person.badge.plus")
+                if actuelle.proprieteRetiree != true {
+                    Button { saisieProprio = true } label: {
+                        Label(actuelle.proprietaire?.photosA == nil ? "Ajouter le propriétaire sur place" : "Changer les coordonnées du propriétaire", systemImage: "person.badge.plus")
+                    }
                 }
             }
 

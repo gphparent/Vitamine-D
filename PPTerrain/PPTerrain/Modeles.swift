@@ -128,6 +128,8 @@ struct RendezVous: Codable, Identifiable, Hashable {
     let notePlanification: String?
     let client: Personne
     let proprietaire: Proprietaire?
+    /// Propriété retirée : plus rien ne part au propriétaire.
+    let proprieteRetiree: Bool?
     let surPlace: Bool?
     let quiSurPlace: String?
     let codeRecu: Bool
