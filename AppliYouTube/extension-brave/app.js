@@ -234,15 +234,44 @@ async function retirer(id) {
 async function desabonner(nom) {
   const { chaines, videos } = etat.approbations;
   const nb = videos.filter((v) => v.chaine === nom).length;
-  const detail = nb ? ` et ses ${nb} vidéo${nb > 1 ? "s" : ""} approuvée${nb > 1 ? "s" : ""}` : "";
-  if (!confirm(`Se désabonner de « ${nom} » ?\n\nLa chaîne${detail} disparaissent, sur tous tes appareils.`)) return;
-  const ids = [...chaines.filter((c) => c.nom === nom), ...videos.filter((v) => v.chaine === nom)].map((x) => x.id);
+  const choix = await choisirDesabonnement(nom, nb, chaines.some((c) => c.nom === nom));
+  if (!choix) return;
+  const ids = [...chaines.filter((c) => c.nom === nom), ...(choix === "tout" ? videos.filter((v) => v.chaine === nom) : [])].map((x) => x.id);
   const le = maintenant();
   etat.approbations = fusion(etat.approbations, { retraits: ids.map((id) => ({ id, le })) });
   fil = fil.filter((v) => v.chaine !== nom);
   await enregistrer();
   rendre();
   await synchroniserSiPossible();
+}
+
+// "garder", "tout" ou null. Garder les videos approuvees une a une n'est
+// offert que si la chaine est approuvee en entier et qu'il y en a.
+function choisirDesabonnement(nom, nb, chaineApprouvee) {
+  const pluriel = nb > 1 ? "s" : "";
+  const peutGarder = chaineApprouvee && nb > 0;
+  const boite = document.createElement("dialog");
+  boite.className = "choix";
+  boite.innerHTML = `<h3></h3><p></p><div class="boutons"></div>`;
+  boite.querySelector("h3").textContent = `Se désabonner de « ${nom} » ?`;
+  boite.querySelector("p").textContent = peutGarder
+    ? `Ses nouvelles vidéos n'apparaîtront plus. Tu peux garder les ${nb} vidéo${pluriel} que tu as fait approuver une à une, ou tout retirer, sur tous tes appareils.`
+    : `La chaîne${nb ? ` et ses ${nb} vidéo${pluriel} approuvée${pluriel}` : ""} disparaissent, sur tous tes appareils.`;
+  const boutons = peutGarder
+    ? [["garder", "Se désabonner, garder mes vidéos"], ["tout", "Tout retirer, vidéos comprises"], ["", "Annuler"]]
+    : [["tout", "Se désabonner"], ["", "Annuler"]];
+  for (const [valeur, texte] of boutons) {
+    const b = document.createElement("button");
+    b.textContent = texte;
+    if (valeur === "tout") b.className = "danger";
+    b.addEventListener("click", () => boite.close(valeur));
+    boite.querySelector(".boutons").append(b);
+  }
+  document.body.append(boite);
+  return new Promise((resoudre) => {
+    boite.addEventListener("close", () => { boite.remove(); resoudre(boite.returnValue || null); });
+    boite.showModal();
+  });
 }
 
 // MARK: Lecteur

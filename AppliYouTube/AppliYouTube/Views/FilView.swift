@@ -78,11 +78,24 @@ struct FilView: View {
                 isPresented: Binding(get: { aDesabonner != nil }, set: { if !$0 { aDesabonner = nil } }),
                 titleVisibility: .visible
             ) {
-                Button("Se désabonner", role: .destructive) {
-                    if let nom = aDesabonner { modele.desabonner(chaine: nom) }
+                if let nom = aDesabonner, modele.peutGarderVideos(de: nom) {
+                    Button("Se désabonner, garder mes vidéos") {
+                        modele.desabonner(chaine: nom, garderVideos: true)
+                    }
+                    Button("Tout retirer, vidéos comprises", role: .destructive) {
+                        modele.desabonner(chaine: nom)
+                    }
+                } else {
+                    Button("Se désabonner", role: .destructive) {
+                        if let nom = aDesabonner { modele.desabonner(chaine: nom) }
+                    }
                 }
             } message: {
-                Text("La chaîne et toutes ses vidéos approuvées disparaissent, sur tous tes appareils. Pour la retrouver, il faudra la redemander au juge.")
+                if let nom = aDesabonner, modele.peutGarderVideos(de: nom) {
+                    Text("Ses nouvelles vidéos n'apparaîtront plus. Tu peux garder les vidéos que tu as fait approuver une à une, ou tout retirer, sur tous tes appareils.")
+                } else {
+                    Text("La chaîne et toutes ses vidéos approuvées disparaissent, sur tous tes appareils. Pour la retrouver, il faudra la redemander au juge.")
+                }
             }
             .toolbar {
                 Toggle(isOn: $montrerVues) {

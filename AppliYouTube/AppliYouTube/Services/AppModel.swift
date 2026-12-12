@@ -255,6 +255,12 @@ final class AppModel {
 
     /// Les chaines d'ou viennent les videos approuvees, qu'elles soient
     /// approuvees en entier ou non, avec le nombre de videos de chacune.
+    /// Vrai quand la chaine est approuvee en entier et qu'il y a aussi des
+    /// videos approuvees a l'unite : on peut alors les garder en se desabonnant.
+    func peutGarderVideos(de nom: String) -> Bool {
+        chaines.contains { $0.nom == nom } && videos.contains { $0.chaine == nom }
+    }
+
     var sources: [SourceChaine] {
         var compte: [String: Int] = [:]
         for video in videos { compte[video.chaine, default: 0] += 1 }
@@ -266,13 +272,15 @@ final class AppModel {
         }
     }
 
-    /// Se desabonner : la chaine n'est plus approuvee, et ses videos approuvees
-    /// a l'unite partent avec elle.
-    func desabonner(chaine nom: String) {
+    /// Se desabonner : la chaine n'est plus approuvee. Ses videos approuvees a
+    /// l'unite partent avec elle, sauf si on choisit de les garder.
+    func desabonner(chaine nom: String, garderVideos: Bool = false) {
         var ids = chaines.filter { $0.nom == nom }.map(\.id)
-        ids += videos.filter { $0.chaine == nom }.map(\.id)
         chaines.removeAll { $0.nom == nom }
-        videos.removeAll { $0.chaine == nom }
+        if !garderVideos {
+            ids += videos.filter { $0.chaine == nom }.map(\.id)
+            videos.removeAll { $0.chaine == nom }
+        }
         fil.removeAll { $0.chaine == nom }
         retraits += ids.map { Retrait(id: $0, le: .now) }
         enregistrer()

@@ -117,3 +117,10 @@ textarea { flex: 1; resize: vertical; }
 .fenetre { width: min(1100px, 100%); background: var(--surface); border-radius: 12px; overflow: hidden; }
 .fenetre .barre { margin: 0; padding: 10px 14px; }
 #cadre iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+
+dialog.choix { max-width: 420px; background: var(--surface); color: var(--texte); border: 1px solid var(--bordure); border-radius: 12px; padding: 18px; }
+dialog.choix::backdrop { background: rgb(0 0 0 / .4); }
+dialog.choix h3 { margin: 0 0 8px; font-size: 16px; }
+dialog.choix p { margin: 0 0 14px; color: var(--discret); }
+dialog.choix .boutons { display: flex; flex-direction: column; gap: 8px; }
+dialog.choix .danger { color: var(--non); }
