@@ -126,6 +126,20 @@ final class PlanificationTests: XCTestCase {
         XCTAssertFalse(taches.equipe[0].enRetard(maintenant: date("2026-11-23T09:00:00-05:00")))
     }
 
+    func testLesRetouchesProposeesSeLisentEtComptent() throws {
+        let json = """
+        {"photos": [], "retouches": [], "equipe": [],
+         "suggestions": [{"id": 12, "seance": "a1b2c3d4e5f6", "ville": "Saint-Donat", "adresse": "12 rue Principale", "debut": "2026-12-12T10:00:00-05:00",
+          "type": "crepuscule", "libelle": "Façade au crépuscule", "photo": "IMG_0012.jpg", "image": true},
+          {"id": 13, "seance": "a1b2c3d4e5f6", "ville": "Saint-Donat", "adresse": null, "debut": null,
+          "type": "saison", "libelle": "Cour en été", "photo": null, "image": false}]}
+        """
+        let taches = try Format.decodeur.decode(Taches.self, from: Data(json.utf8))
+        XCTAssertEqual(taches.nombre, 2)
+        XCTAssertEqual(taches.proposees.map(\.genre), ["Crépuscule", "Saison"])
+        XCTAssertTrue(taches.proposees[0].image)
+    }
+
     func testUnGesteSeRelit() throws {
         let geste = Geste(rendezVous: 46, sorte: .arrivee, a: date("2026-11-26T08:58:00-05:00"), km: 10.4, minutes: 14)
         let relu = try Format.decodeur.decode([Geste].self, from: Format.encodeur.encode([geste]))

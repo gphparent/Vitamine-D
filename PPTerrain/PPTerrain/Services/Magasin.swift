@@ -88,6 +88,17 @@ final class Magasin {
         return true
     }
 
+    /// La vignette d'une suggestion de retouche ; nil sans réseau.
+    func vignette(suggestion id: Int) async -> Data? {
+        guard let jeton = Trousseau.lire() else { return nil }
+        var requete = URLRequest(url: Self.serveur.appendingPathComponent("api/terrain/suggestions/\(id)/image"))
+        requete.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+        requete.timeoutInterval = 20
+
+        guard let resultat = try? await session.data(for: requete), (resultat.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return resultat.0
+    }
+
     /// Le fichier sur le téléphone, s'il est déjà téléchargé.
     func local(_ piece: Piece) -> URL? {
         let url = fichiers.appendingPathComponent(piece.nomLocal)

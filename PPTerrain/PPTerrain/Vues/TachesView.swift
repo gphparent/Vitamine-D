@@ -33,6 +33,15 @@ struct TachesView: View {
                             }
                         }
                     }
+                    if !taches.proposees.isEmpty {
+                        Section {
+                            ForEach(taches.proposees) { LigneSuggestion(suggestion: $0) }
+                        } header: {
+                            Text("Retouches proposées")
+                        } footer: {
+                            Text("Oui : la Chambre noire fait la retouche. Non : la photo reste comme elle est.")
+                        }
+                    }
                     if !taches.equipe.isEmpty {
                         Section("De la coordination") {
                             ForEach(taches.equipe) { LigneEquipe(tache: $0) }
@@ -194,6 +203,60 @@ private struct FicheRetouche: View {
             let ok = await magasin.tache("retouches/\(retouche.id)/faite", corps: ["aviser": aviser])
             envoi = false
             if ok { fermer() } else { rate = true }
+        }
+    }
+}
+
+/// Une retouche proposée par la Chambre noire : la photo d'avant, ce qui est proposé, puis oui ou non.
+private struct LigneSuggestion: View {
+    let suggestion: Taches.Suggestion
+
+    @Environment(Magasin.self) private var magasin
+    @State private var vignette: UIImage?
+    @State private var envoi = false
+    @State private var rate = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let vignette {
+                Image(uiImage: vignette)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            Text(suggestion.libelle).font(.body.weight(.semibold))
+            Text([suggestion.genre, TachesView.lieu(suggestion.adresse, suggestion.ville)].joined(separator: " · "))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Button {
+                    repondre(true)
+                } label: {
+                    Label("Oui", systemImage: "checkmark").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                Button {
+                    repondre(false)
+                } label: {
+                    Label("Non", systemImage: "xmark").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .disabled(envoi)
+        }
+        .padding(.vertical, 4)
+        .task(id: suggestion.id) {
+            guard suggestion.image, vignette == nil, let donnees = await magasin.vignette(suggestion: suggestion.id) else { return }
+            vignette = UIImage(data: donnees)
+        }
+        .alert("Pas envoyé", isPresented: $rate) {} message: { Text("Il faut du réseau. Réessayez dans un instant.") }
+    }
+
+    private func repondre(_ accepte: Bool) {
+        envoi = true
+        Task {
+            rate = !(await magasin.tache("suggestions/\(suggestion.id)/reponse", corps: ["accepte": accepte]))
+            envoi = false
         }
     }
 }

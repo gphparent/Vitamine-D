@@ -50,8 +50,37 @@ struct Taches: Codable, Hashable {
     let photos: [PhotosAEnvoyer]
     let retouches: [Retouche]
     let equipe: [DeLaCoordination]
+    /// Absentes d'une liste gardée avant leur arrivée (13 déc.) : nil vaut « aucune ».
+    let suggestions: [Suggestion]?
 
-    var nombre: Int { photos.count + retouches.count + equipe.count }
+    var proposees: [Suggestion] { suggestions ?? [] }
+
+    var nombre: Int { photos.count + retouches.count + equipe.count + proposees.count }
+
+    /// Une retouche que la Chambre noire propose (crépuscule, saison) et qui attend un oui ou un non (Guillaume, 13 déc.).
+    struct Suggestion: Codable, Identifiable, Hashable {
+        let id: Int
+        /// La séance du registre : les suggestions d'une même séance se suivent.
+        let seance: String
+        let ville: String?
+        let adresse: String?
+        let debut: Date?
+        /// « crepuscule », « saison » ou « autre ».
+        let type: String
+        let libelle: String
+        /// Le nom du fichier de la photo.
+        let photo: String?
+        /// Une vignette de la photo d'avant existe sur le serveur.
+        let image: Bool
+
+        var genre: String {
+            switch type {
+            case "crepuscule": "Crépuscule"
+            case "saison": "Saison"
+            default: "Retouche"
+            }
+        }
+    }
 
     struct PhotosAEnvoyer: Codable, Identifiable, Hashable {
         let id: Int
