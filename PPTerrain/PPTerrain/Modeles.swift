@@ -155,6 +155,8 @@ struct RendezVous: Codable, Identifiable, Hashable {
     let prix: Double?
     let precisions: String?
     let notePlanification: String?
+    /// Ce que Gemini et Claude doivent savoir au moment de retoucher (Guillaume, 19 déc.).
+    let notesRetouche: String?
     let client: Personne
     let proprietaire: Proprietaire?
     /// Propriété retirée : plus rien ne part au propriétaire.

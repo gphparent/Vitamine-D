@@ -15,7 +15,7 @@ final class ModelesTests: XCTestCase {
           "adresse": "461 ch. du lac Quenouille", "unite": null, "ville": "Lac-Supérieur",
           "latitude": 46.1, "longitude": -74.4, "google_event_id": "abc",
           "forfait": "L'essentiel", "ajouts": ["Vidéo verticale de 1 min 30"], "prix": null,
-          "precisions": null, "note_planification": "Chien sur place",
+          "precisions": null, "note_planification": "Chien sur place", "notes_retouche": "Retirer la voiture",
           "client": {"nom": "Louise", "telephone": "+15145552368", "courriel": null},
           "proprietaire": null, "sur_place": false, "qui_sur_place": null, "code_recu": true,
           "pieces": [{"id": 7, "nom": "plan/terrain.pdf", "taille": 2048, "note": "Entrer par le lac", "fichier": true, "ajoute_le": "2026-11-24T07:59:00-05:00"}]
@@ -46,6 +46,8 @@ final class ModelesTests: XCTestCase {
         XCTAssertNil(premier.prix)
         XCTAssertEqual(semaine.rendezVous[1].prix, 300)
         XCTAssertEqual(premier.pieces.first?.nomLocal, "7-plan-terrain.pdf")
+        XCTAssertEqual(premier.notesRetouche, "Retirer la voiture")
+        XCTAssertNil(semaine.rendezVous[1].notesRetouche)
     }
 
     func testLaCopieLocaleSeRelit() throws {

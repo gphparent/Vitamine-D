@@ -8,6 +8,7 @@ struct FicheView: View {
     @Environment(\.openURL) private var ouvrir
     @State private var apercu: URL?
     @State private var saisieProprio = false
+    @State private var saisieNotes = false
 
     /// La séance telle que la dernière synchronisation l'a ramenée (« Arrivé » et « Terminé » compris).
     private var actuelle: RendezVous { magasin.rendezVous.first { $0.id == seance.id } ?? seance }
@@ -86,6 +87,24 @@ struct FicheView: View {
                 Section("Note de planification") { Text(note) }
             }
 
+            Section {
+                let attente = magasin.notesRetoucheEnAttente(de: actuelle)
+                let notes = attente?.notes ?? actuelle.notesRetouche ?? ""
+                if !notes.isEmpty { Text(notes) }
+                if attente != nil {
+                    Label("En attente de réseau : sera envoyé plus tard.", systemImage: "wifi.slash")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                Button { saisieNotes = true } label: {
+                    Label(notes.isEmpty ? "Écrire une note pour la retouche" : "Modifier la note", systemImage: "paintbrush")
+                }
+            } header: {
+                Text("Notes pour la retouche")
+            } footer: {
+                Text("Gemini et Claude en tiennent compte au moment de retoucher les photos de cette séance.")
+            }
+
             Section("Fichiers et notes") {
                 if seance.pieces.isEmpty {
                     Text("Aucun fichier pour cette séance.").foregroundStyle(.secondary)
@@ -101,7 +120,49 @@ struct FicheView: View {
         .sheet(isPresented: $saisieProprio) {
             SaisieProprietaire(seance: actuelle)
         }
+        .sheet(isPresented: $saisieNotes) {
+            SaisieNotesRetouche(seance: actuelle)
+        }
         .refreshable { await magasin.synchroniser() }
+    }
+}
+
+/// Les notes pour la retouche (Guillaume, 19 déc.) : ce que Gemini et Claude doivent savoir sur cette séance.
+private struct SaisieNotesRetouche: View {
+    let seance: RendezVous
+
+    @Environment(Magasin.self) private var magasin
+    @Environment(\.dismiss) private var fermer
+    @State private var notes = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Ex. : retirer la voiture dans l’entrée, garder le foyer éteint.", text: $notes, axis: .vertical)
+                        .lineLimit(5...12)
+                } footer: {
+                    Text("Jamais de code de porte ou d’alarme ici.")
+                }
+            }
+            .navigationTitle("Notes pour la retouche")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuler") { fermer() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer") {
+                        Task { await magasin.noterRetouche(seance, notes: notes) }
+                        fermer()
+                    }
+                    .disabled(notes.count > 2000)
+                }
+            }
+            .onAppear {
+                notes = magasin.notesRetoucheEnAttente(de: seance)?.notes ?? seance.notesRetouche ?? ""
+            }
+        }
     }
 }
 

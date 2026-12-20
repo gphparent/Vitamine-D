@@ -3,9 +3,12 @@ import Foundation
 import Observation
 import UIKit
 
-/// « Arrivé », « Terminé » ou le propriétaire noté sur place, gardé sur le iPhone tant que le serveur ne l'a pas reçu.
+/// « Arrivé », « Terminé », le propriétaire ou les notes pour la retouche, gardé sur le iPhone tant que le serveur ne l'a pas reçu.
 struct Geste: Codable, Hashable {
-    enum Sorte: String, Codable { case arrivee, termine, proprietaire }
+    enum Sorte: String, Codable {
+        case arrivee, termine, proprietaire
+        case notesRetouche = "notes-retouche"
+    }
 
     let rendezVous: Int
     let sorte: Sorte
@@ -15,6 +18,8 @@ struct Geste: Codable, Hashable {
     /// Pour le propriétaire seulement : son nom, et son courriel ou son cellulaire.
     var nom: String?
     var coordonnees: String?
+    /// Pour les notes de retouche seulement : le texte au complet, vide pour les effacer.
+    var notes: String?
 }
 
 /// La semaine et ses fichiers, gardés sur le iPhone pour les endroits sans réseau.
@@ -252,6 +257,19 @@ final class Magasin {
         gestes.last { $0.rendezVous == seance.id && $0.sorte == .proprietaire }
     }
 
+    /// Les notes pour la retouche (Guillaume, 19 déc.) : écrites sur place, lues par Gemini et Claude à la retouche.
+    /// Sans réseau, elles attendent comme « Arrivé » et partent à la prochaine synchronisation.
+    func noterRetouche(_ seance: RendezVous, notes: String) async {
+        gestes.removeAll { $0.rendezVous == seance.id && $0.sorte == .notesRetouche }
+        await ajouter(Geste(rendezVous: seance.id, sorte: .notesRetouche, a: .now, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)))
+        await synchroniser()
+    }
+
+    /// Les notes écrites qui ne sont pas encore rendues au serveur.
+    func notesRetoucheEnAttente(de seance: RendezVous) -> Geste? {
+        gestes.last { $0.rendezVous == seance.id && $0.sorte == .notesRetouche }
+    }
+
     /// Le bouton de la tuile : rien si le geste est déjà fait (touché deux fois, ou le GPS l'a devancé).
     func toucher(seance id: Int, termine: Bool) async {
         guard let seance = rendezVous.first(where: { $0.id == id }) else { return }
@@ -312,6 +330,8 @@ final class Magasin {
             case .proprietaire:
                 corps = ["coordonnees": geste.coordonnees ?? ""]
                 if let nom = geste.nom { corps["nom"] = nom }
+            case .notesRetouche:
+                corps = ["notes": geste.notes ?? ""]
             }
             requete.httpBody = try? JSONSerialization.data(withJSONObject: corps)
 
