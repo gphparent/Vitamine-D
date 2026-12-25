@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Marge utilise le micro pour que tu dictes tes notes pendant l'écoute d'un livre.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Marge transcrit tes notes dictées, et écoute le narrateur d'un enregistrement pour retrouver l'endroit du texte.</string>
+</dict>
+</plist>

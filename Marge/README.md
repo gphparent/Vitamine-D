@@ -1,0 +1,53 @@
+# Marge
+
+Application iPhone pour écouter un livre à partir de son PDF et **dicter des notes qui restent accrochées à la phrase qu'on venait d'entendre** — dans le texte de l'appli, et dans le PDF d'origine.
+
+## La chaîne
+
+1. **Le PDF.** On l'ajoute depuis Fichiers. Les pages qui portent du texte sont lues telles quelles ; les pages numérisées sont envoyées en image à Gemini, qui en rend le texte (OCR). Sans clé, ou si Gemini refuse une page, la reconnaissance de texte de l'appareil prend le relais.
+2. **La voix.** Le texte est découpé en passages d'environ une minute. Chaque passage est mis en voix par Gemini (`gemini-3.8-flash-tts` par défaut), compressé en AAC et gardé dans l'appareil. L'appli garde quelques minutes d'avance sur l'écoute ; « Tout mettre en voix maintenant » prépare le livre entier pour l'écoute hors ligne.
+3. **L'écoute.** Lecture en arrière-plan, commandes de l'écran verrouillé, ±30 s, vitesse de 0,8× à 2×. Le texte défile et la phrase en cours est surlignée ; l'onglet PDF montre la même phrase dans le document d'origine.
+4. **Les notes.** Le bouton micro met le livre en pause et ouvre la dictée. La note est transcrite, la voix d'origine est gardée avec elle, et la lecture reprend. On peut ensuite la corriger, la décaler d'une phrase, la réécouter ou la retrouver dans le PDF.
+5. **Les exports.** Un **PDF annoté** (passage surligné, note en commentaire, lisible dans tout lecteur PDF) et un fichier **Markdown** (page, citation, note) prêt pour Obsidian.
+
+## Deux sources de son
+
+| | Position dans le texte |
+|---|---|
+| **Voix Gemini** | Exacte par construction : chaque fichier audio correspond à un passage connu, et la phrase se déduit du temps écoulé dans le passage. |
+| **Enregistrement existant** (MP3, M4B…) | Retrouvée en écoutant le narrateur : vingt-cinq secondes d'audio sont transcrites sur l'appareil, puis cherchées dans le texte. Un repère est posé toutes les minutes et demie d'écoute et à chaque note ; entre deux repères, la position est interpolée. « Le narrateur est ici » pose un repère à la main. |
+
+Les livres protégés (Audible, Apple Books) ne sont pas lisibles par une autre appli.
+
+## Où tombe une note dans le PDF
+
+Les positions sont comptées dans la même unité que PDFKit (UTF-16, page par page). Sur une page qui porte du texte, la note **surligne donc la phrase exacte**. Sur une page numérisée, il n'y a rien à sélectionner : la note est épinglée dans la marge de la bonne page, avec la phrase citée dans le commentaire.
+
+## Réglages
+
+La clé d'API Gemini se crée sur aistudio.google.com et se colle dans Réglages ; elle reste dans le trousseau de l'appareil. Les modèles se choisissent dans la liste que rend l'API — « Automatique » prend les modèles par défaut, ou le plus récent disponible s'ils ont été retirés. La voix (trente voix préconstruites) et la manière de lire se règlent par livre.
+
+## Ce que l'appli ne fait pas encore
+
+- Dicter une note depuis l'écran verrouillé ou la télécommande des écouteurs.
+- Nettoyer le texte natif d'un PDF (en-têtes courants, appels de note) avant de le lire ; seuls les numéros de page isolés et les mots coupés en fin de ligne sont traités.
+- Synchroniser entre appareils : tout vit dans l'iPhone.
+
+## Code
+
+```
+Marge/Noyau/      Texte, découpage, repérage, modèles, exports, formats Gemini — Foundation seule
+Marge/Services/   Gemini, import et OCR, lecteur et narration (Seance), dictée, annotations PDF
+Marge/Vues/       Bibliothèque, import, lecture (texte / PDF / notes), réglages
+MargeTests/       Tests du noyau
+```
+
+Le noyau ne dépend que de Foundation : ses tests tournent aussi sous Linux.
+
+## Construire
+
+```
+xcodebuild test -project Marge.xcodeproj -scheme Marge -destination 'platform=iOS Simulator,name=iPhone 16'
+```
+
+GitHub compile et teste à chaque poussée qui touche `Marge/`. L'envoi vers TestFlight se lance à la main (Actions → Marge → Run workflow) et réutilise les secrets App Store Connect du dépôt ; il faut d'abord créer la fiche de l'appli `ca.gphparent.Marge` dans App Store Connect.

@@ -1,0 +1,554 @@
+import AVFoundation
+import Foundation
+import MediaPlayer
+import Observation
+
+/// Une note en train d'etre dictee.
+struct Brouillon: Identifiable {
+    let id = UUID()
+    /// Ou l'on en etait dans le texte quand le micro a ete ouvert.
+    var position: Int
+    var instant: (indice: Int, temps: Double)
+    var reprendre: Bool
+    var fichier: String
+}
+
+/// Le livre ouvert : sa lecture, sa mise en voix et ses notes. Vit au niveau
+/// de l'appli pour que le son continue quand on revient a la bibliotheque.
+@MainActor
+@Observable
+final class Seance {
+
+    private(set) var livre: Livre
+    let texte: TexteLivre
+    let natives: [Bool]
+    let phrases: [Range<Int>]
+    let passages: [Range<Int>]
+
+    /// Vrai des que l'on veut entendre le livre, meme si le son attend encore.
+    private(set) var enLecture = false
+    /// La lecture attend que le passage courant soit mis en voix.
+    private(set) var enAttente = false
+    private(set) var position = 0
+    private(set) var enGeneration: Set<Int> = []
+    private(set) var toutGenerer = false
+    var erreur: String?
+    var brouillon: Brouillon?
+    let dictee = Dictee()
+
+    private let magasin: Magasin
+    private let lecteur = AVPlayer()
+    private var observateur: Any?
+    private var finDePiste: NSObjectProtocol?
+    private var interruption: NSObjectProtocol?
+    private var pisteChargee: Int?
+    private var battements = 0
+    private var echecs: [Int: Int] = [:]
+    private var index: IndexLivre?
+    private var reperageEnCours = false
+    private var dernierReperage = -1000.0
+
+    init(livre: Livre, stocke: TexteStocke, magasin: Magasin) {
+        self.livre = livre
+        self.magasin = magasin
+        let texte = TexteLivre(pages: stocke.pages.map { $0 ?? "" })
+        self.texte = texte
+        self.natives = stocke.natives
+        let phrases = texte.phrases()
+        self.phrases = phrases
+        self.passages = TexteLivre.passages(phrases)
+        self.position = min(livre.position, texte.longueur)
+        self.livre.indice = min(livre.indice, max(0, nombreDePistes - 1))
+
+        observateur = lecteur.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
+        ) { [weak self] instant in
+            MainActor.assumeIsolated { self?.battre(instant.seconds) }
+        }
+        finDePiste = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] avis in
+            let objet = avis.object as AnyObject?
+            MainActor.assumeIsolated {
+                guard let self, objet === self.lecteur.currentItem else { return }
+                self.avancer()
+            }
+        }
+        interruption = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] avis in
+            let brut = avis.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            MainActor.assumeIsolated {
+                guard let self, brut == AVAudioSession.InterruptionType.began.rawValue,
+                      self.brouillon == nil else { return }
+                self.pause()
+            }
+        }
+        brancherTelecommande()
+    }
+
+    /// A appeler avant d'abandonner la seance (autre livre ouvert).
+    func fermer() {
+        pause()
+        dictee.annuler()
+        if let observateur { lecteur.removeTimeObserver(observateur) }
+        observateur = nil
+        for abonnement in [finDePiste, interruption] {
+            if let abonnement { NotificationCenter.default.removeObserver(abonnement) }
+        }
+        lecteur.replaceCurrentItem(with: nil)
+        let centre = MPRemoteCommandCenter.shared()
+        for commande in [centre.playCommand, centre.pauseCommand, centre.togglePlayPauseCommand,
+                         centre.skipForwardCommand, centre.skipBackwardCommand] {
+            commande.removeTarget(nil)
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    // MARK: - Reperes
+
+    var nombreDePistes: Int {
+        livre.mode == .narration ? passages.count : livre.pistes.count
+    }
+
+    private var reperes: Reperes {
+        Reperes(ancres: livre.ancres, duree: livre.dureeTotale, longueur: texte.longueur)
+    }
+
+    private func positionCalculee() -> Int {
+        switch livre.mode {
+        case .narration:
+            guard passages.indices.contains(livre.indice) else { return 0 }
+            let passage = passages[livre.indice]
+            let duree = livre.durees[livre.indice] ?? 0
+            let part = duree > 0 ? min(1, max(0, livre.temps / duree)) : 0
+            return passage.lowerBound + Int(Double(passage.count) * part)
+        case .enregistrement:
+            return reperes.position(a: livre.tempsGlobal)
+        }
+    }
+
+    var passageCourant: Int { TexteLivre.indice(dans: passages, de: position) }
+
+    /// La phrase que l'on est en train d'entendre.
+    var phraseCourante: Range<Int>? {
+        phrases.isEmpty ? nil : phrases[TexteLivre.indice(dans: phrases, de: position)]
+    }
+
+    var pageCourante: Int { texte.page(de: position) }
+
+    /// Duree de la piste ou du passage en cours.
+    var dureeCourante: Double {
+        switch livre.mode {
+        case .narration: livre.durees[livre.indice] ?? 0
+        case .enregistrement: livre.pistes.indices.contains(livre.indice) ? livre.pistes[livre.indice].duree : 0
+        }
+    }
+
+    var passagesPrets: Int { livre.durees.count }
+
+    // MARK: - Lecture
+
+    private func urlCourante() -> URL? {
+        switch livre.mode {
+        case .narration:
+            guard livre.durees[livre.indice] != nil else { return nil }
+            return Magasin.passage(livre.id, livre.indice)
+        case .enregistrement:
+            guard livre.pistes.indices.contains(livre.indice) else { return nil }
+            return Magasin.audio(livre.id).appendingPathComponent(livre.pistes[livre.indice].fichier)
+        }
+    }
+
+    private func preparerPiste() -> Bool {
+        if livre.mode == .narration {
+            // Un passage sans texte lisible (page blanche, image) n'a pas de son.
+            while let duree = livre.durees[livre.indice], duree <= 0, livre.indice < passages.count - 1 {
+                livre.indice += 1
+                livre.temps = 0
+            }
+        }
+        guard let url = urlCourante() else { return false }
+        if pisteChargee != livre.indice {
+            lecteur.replaceCurrentItem(with: AVPlayerItem(url: url))
+            pisteChargee = livre.indice
+        }
+        lecteur.seek(to: CMTime(seconds: livre.temps, preferredTimescale: 600),
+                     toleranceBefore: .zero, toleranceAfter: .zero)
+        return true
+    }
+
+    func jouer() {
+        guard nombreDePistes > 0 else { return }
+        erreur = nil
+        Son.sessionDeLecture()
+        prevoir()
+        enLecture = true
+        guard preparerPiste() else {
+            // Narration : le passage n'est pas encore mis en voix.
+            enAttente = livre.mode == .narration
+            if !enAttente { enLecture = false }
+            return
+        }
+        enAttente = false
+        lecteur.playImmediately(atRate: livre.vitesse)
+        annoncer()
+    }
+
+    func pause() {
+        lecteur.pause()
+        enLecture = false
+        enAttente = false
+        sauver()
+        annoncer()
+    }
+
+    func basculer() { enLecture ? pause() : jouer() }
+
+    private func battre(_ secondes: Double) {
+        guard enLecture, !enAttente, secondes.isFinite, lecteur.currentItem != nil,
+              pisteChargee == livre.indice else { return }
+        livre.temps = secondes
+        position = positionCalculee()
+        battements += 1
+        if battements % 20 == 0 { sauver(); annoncer() }
+        if livre.mode == .enregistrement, brouillon == nil,
+           abs(livre.tempsGlobal - dernierReperage) >= 90 {
+            dernierReperage = livre.tempsGlobal
+            let instant = (livre.indice, livre.temps)
+            Task { _ = await reperer(instant) }
+        }
+    }
+
+    private func avancer() {
+        guard livre.indice < nombreDePistes - 1 else {
+            pause()
+            return
+        }
+        livre.indice += 1
+        livre.temps = 0
+        position = positionCalculee()
+        if enLecture { jouer() }
+    }
+
+    private func deplacer(indice: Int, temps: Double) {
+        livre.indice = max(0, min(indice, nombreDePistes - 1))
+        livre.temps = max(0, temps)
+        position = positionCalculee()
+        dernierReperage = -1000
+        if enLecture {
+            jouer()
+        } else {
+            sauver()
+        }
+    }
+
+    /// Avance ou recule de quelques secondes, en traversant au besoin les
+    /// pistes et les passages.
+    func sauter(_ secondes: Double) {
+        switch livre.mode {
+        case .enregistrement:
+            let cible = livre.piste(a: livre.tempsGlobal + secondes)
+            deplacer(indice: cible.indice, temps: cible.temps)
+        case .narration:
+            var indice = livre.indice
+            var temps = livre.temps + secondes
+            while temps < 0, indice > 0 {
+                guard let precedente = livre.durees[indice - 1] else { temps = 0; break }
+                indice -= 1
+                temps += precedente
+            }
+            while let duree = livre.durees[indice], temps >= duree, indice < passages.count - 1 {
+                temps -= duree
+                indice += 1
+            }
+            if livre.durees[indice] == nil { temps = 0 }
+            deplacer(indice: indice, temps: temps)
+        }
+    }
+
+    /// Reprend la lecture a cet endroit du texte.
+    func aller(auTexte cible: Int) {
+        switch livre.mode {
+        case .narration:
+            let indice = TexteLivre.indice(dans: passages, de: cible)
+            guard passages.indices.contains(indice) else { return }
+            let passage = passages[indice]
+            let part = Double(max(0, cible - passage.lowerBound)) / Double(max(1, passage.count))
+            deplacer(indice: indice, temps: (livre.durees[indice] ?? 0) * min(part, 0.98))
+        case .enregistrement:
+            let piste = livre.piste(a: reperes.temps(a: cible))
+            deplacer(indice: piste.indice, temps: piste.temps)
+        }
+    }
+
+    func regler(vitesse: Float) {
+        livre.vitesse = vitesse
+        if enLecture, !enAttente { lecteur.rate = vitesse }
+        sauver()
+    }
+
+    func modifier(_ changement: (inout Livre) -> Void) {
+        changement(&livre)
+        sauver()
+    }
+
+    func sauver() {
+        livre.position = position
+        magasin.enregistrer(livre)
+    }
+
+    // MARK: - Ecran verrouille
+
+    private func brancherTelecommande() {
+        let centre = MPRemoteCommandCenter.shared()
+        centre.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.jouer() }
+            return .success
+        }
+        centre.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        centre.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.basculer() }
+            return .success
+        }
+        centre.skipBackwardCommand.preferredIntervals = [30]
+        centre.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.sauter(-30) }
+            return .success
+        }
+        centre.skipForwardCommand.preferredIntervals = [30]
+        centre.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.sauter(30) }
+            return .success
+        }
+    }
+
+    private func annoncer() {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: livre.titre,
+            MPMediaItemPropertyArtist: "Page \(pageCourante + 1) sur \(max(1, livre.nombrePages))",
+            MPMediaItemPropertyPlaybackDuration: dureeCourante,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: livre.temps,
+            MPNowPlayingInfoPropertyPlaybackRate: enLecture && !enAttente ? Double(livre.vitesse) : 0,
+        ]
+    }
+
+    // MARK: - Mise en voix
+
+    /// Met en voix les passages a venir, deux a la fois : assez d'avance pour
+    /// ne jamais attendre, sans payer d'un coup un livre qu'on ne finira
+    /// peut-etre pas. `toutGenerer` leve la limite (ecoute hors ligne).
+    func prevoir() {
+        guard livre.mode == .narration else { return }
+        let horizon = toutGenerer ? passages.count : min(passages.count, livre.indice + 8)
+        var candidats = Array(min(livre.indice, horizon)..<horizon)
+        if toutGenerer { candidats += Array(0..<min(livre.indice, passages.count)) }
+        for indice in candidats where enGeneration.count < 2 {
+            if livre.durees[indice] == nil, !enGeneration.contains(indice) { mettreEnVoix(indice) }
+        }
+        if toutGenerer, livre.durees.count >= passages.count { toutGenerer = false }
+    }
+
+    private func mettreEnVoix(_ indice: Int) {
+        enGeneration.insert(indice)
+        let contenu = texte.lisible(passages[indice])
+        let (voix, style, id) = (livre.voix, livre.style, livre.id)
+        Task {
+            do {
+                var duree = 0.0
+                if contenu.contains(where: \.isLetter) {
+                    let wav = try await Gemini.dire(contenu, voix: voix, style: style)
+                    let sortie = Magasin.passage(id, indice)
+                    duree = try await Task.detached { try Son.compresser(wav: wav, vers: sortie) }.value
+                }
+                enGeneration.remove(indice)
+                livre.durees[indice] = duree
+                sauver()
+                if enAttente, livre.indice == indice { jouer() }
+                prevoir()
+            } catch {
+                enGeneration.remove(indice)
+                echecs[indice, default: 0] += 1
+                if error is GeminiFormats.Erreur, echecs[indice, default: 0] >= 2 {
+                    // Gemini refuse ce passage precis : on le saute plutot que
+                    // de bloquer tout le livre.
+                    livre.durees[indice] = 0
+                    sauver()
+                    erreur = "Un passage de la page \(texte.page(de: passages[indice].lowerBound) + 1) n'a pas pu être mis en voix ; il est sauté."
+                    if enAttente, livre.indice == indice { jouer() }
+                    prevoir()
+                } else if error is GeminiFormats.Erreur {
+                    prevoir()
+                } else {
+                    erreur = error.localizedDescription
+                    toutGenerer = false
+                    if enAttente { enAttente = false; enLecture = false }
+                }
+            }
+        }
+    }
+
+    /// Met tout le livre en voix d'une traite, pour l'ecouter hors ligne.
+    func genererTout(_ actif: Bool) {
+        toutGenerer = actif
+        if actif { prevoir() }
+    }
+
+    /// Efface la narration deja produite (pour changer de voix).
+    func refaireLaNarration() {
+        pause()
+        lecteur.replaceCurrentItem(with: nil)
+        pisteChargee = nil
+        try? FileManager.default.removeItem(at: Magasin.audio(livre.id))
+        try? FileManager.default.createDirectory(at: Magasin.audio(livre.id), withIntermediateDirectories: true)
+        livre.durees = [:]
+        livre.temps = 0
+        echecs = [:]
+        sauver()
+    }
+
+    // MARK: - Reperage d'un enregistrement
+
+    private func indexDuLivre() async -> IndexLivre {
+        if let index { return index }
+        let texte = self.texte
+        let neuf = await Task.detached { IndexLivre(mots: texte.mots()) }.value
+        index = neuf
+        return neuf
+    }
+
+    /// Ecoute les vingt-cinq dernieres secondes du narrateur et les retrouve
+    /// dans le texte. Pose une ancre et rend la position, ou rien.
+    private func reperer(_ instant: (indice: Int, temps: Double)) async -> Int? {
+        guard livre.mode == .enregistrement, !reperageEnCours, !dictee.active,
+              livre.pistes.indices.contains(instant.indice) else { return nil }
+        reperageEnCours = true
+        defer { reperageEnCours = false }
+        let index = await indexDuLivre()
+        let fichier = Magasin.audio(livre.id).appendingPathComponent(livre.pistes[instant.indice].fichier)
+        guard let entendu = await Reperage.transcrire(
+            fichier, de: max(0, instant.temps - 25), a: instant.temps, langue: livre.langue) else { return nil }
+        let global = livre.pistes.prefix(instant.indice).reduce(0) { $0 + $1.duree } + instant.temps
+        let attendu = index.indiceDuMot(a: reperes.position(a: global))
+        guard let trouve = index.localiser(entendu, attendu: attendu) else { return nil }
+        let cible = index.mots[trouve.dernier].fin
+        var nouveaux = reperes
+        if nouveaux.ajouter(Ancre(temps: global, position: cible, manuelle: false)) {
+            livre.ancres = nouveaux.ancres
+            position = positionCalculee()
+            sauver()
+        }
+        return cible
+    }
+
+    /// « Je suis ici » : le narrateur en est a cet endroit du texte.
+    func recaler(sur cible: Int) {
+        guard livre.mode == .enregistrement else { return }
+        var nouveaux = reperes
+        nouveaux.ajouter(Ancre(temps: livre.tempsGlobal, position: cible, manuelle: true))
+        livre.ancres = nouveaux.ancres
+        position = positionCalculee()
+        sauver()
+    }
+
+    // MARK: - Notes
+
+    private var langueDesNotes: String {
+        UserDefaults.standard.string(forKey: "langueNotes") ?? "fr-CA"
+    }
+
+    private func phrase(pour position: Int) -> Range<Int> {
+        // On reagit toujours un peu apres avoir entendu : on recule de deux
+        // ou trois secondes de texte avant de choisir la phrase.
+        phrases.isEmpty ? 0..<0 : phrases[TexteLivre.indice(dans: phrases, de: max(0, position - 40))]
+    }
+
+    /// Met le livre en pause et ouvre le micro.
+    func commencerNote() {
+        guard brouillon == nil, !phrases.isEmpty else { return }
+        let reprendre = enLecture
+        pause()
+        let nom = UUID().uuidString + ".m4a"
+        brouillon = Brouillon(position: position, instant: (livre.indice, livre.temps),
+                              reprendre: reprendre, fichier: nom)
+        let fichier = Magasin.voix(livre.id).appendingPathComponent(nom)
+        let langue = langueDesNotes
+        Task { await dictee.demarrer(langue: langue, fichier: fichier) }
+    }
+
+    func garderNote() async {
+        guard let brouillon else { return }
+        let dicte = await dictee.arreter().trimmingCharacters(in: .whitespacesAndNewlines)
+        let plage = phrase(pour: brouillon.position)
+        let fichier = Magasin.voix(livre.id).appendingPathComponent(brouillon.fichier)
+        let taille = (try? fichier.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let note = Note(texte: dicte.isEmpty ? "(note vocale)" : dicte,
+                        debut: plage.lowerBound, fin: plage.upperBound,
+                        approximative: livre.mode == .enregistrement,
+                        enregistrement: taille > 2000 ? brouillon.fichier : nil)
+        livre.notes.append(note)
+        sauver()
+        self.brouillon = nil
+
+        if livre.mode == .enregistrement {
+            // L'endroit exact est cherche apres coup, pour ne pas faire
+            // attendre le micro.
+            let instant = brouillon.instant
+            Task {
+                guard let cible = await reperer(instant),
+                      let i = livre.notes.firstIndex(where: { $0.id == note.id }) else { return }
+                let precise = phrase(pour: cible)
+                livre.notes[i].debut = precise.lowerBound
+                livre.notes[i].fin = precise.upperBound
+                livre.notes[i].approximative = false
+                sauver()
+            }
+        }
+        if brouillon.reprendre { jouer() }
+    }
+
+    func annulerNote() {
+        guard let brouillon else { return }
+        dictee.annuler()
+        try? FileManager.default.removeItem(at: Magasin.voix(livre.id).appendingPathComponent(brouillon.fichier))
+        self.brouillon = nil
+        if brouillon.reprendre { jouer() }
+    }
+
+    func corriger(_ note: Note, texte nouveau: String) {
+        guard let i = livre.notes.firstIndex(where: { $0.id == note.id }) else { return }
+        livre.notes[i].texte = nouveau
+        sauver()
+    }
+
+    /// Accroche la note a la phrase precedente (-1) ou suivante (+1).
+    func decaler(_ note: Note, de pas: Int) {
+        guard let i = livre.notes.firstIndex(where: { $0.id == note.id }), !phrases.isEmpty else { return }
+        let actuelle = TexteLivre.indice(dans: phrases, de: note.debut)
+        let cible = phrases[max(0, min(phrases.count - 1, actuelle + pas))]
+        livre.notes[i].debut = cible.lowerBound
+        livre.notes[i].fin = cible.upperBound
+        livre.notes[i].approximative = false
+        sauver()
+    }
+
+    func supprimer(_ note: Note) {
+        if let nom = note.enregistrement {
+            try? FileManager.default.removeItem(at: Magasin.voix(livre.id).appendingPathComponent(nom))
+        }
+        livre.notes.removeAll { $0.id == note.id }
+        sauver()
+    }
+
+    func voix(de note: Note) -> URL? {
+        note.enregistrement.map { Magasin.voix(livre.id).appendingPathComponent($0) }
+    }
+
+    /// Les notes accrochees a un passage, dans l'ordre du texte.
+    func notes(du passage: Range<Int>) -> [Note] {
+        livre.notes.filter { passage.contains($0.debut) }.sorted { $0.debut < $1.debut }
+    }
+}
