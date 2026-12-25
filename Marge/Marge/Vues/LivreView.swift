@@ -80,7 +80,7 @@ private struct Lecture: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { exporterPDF() } label: { Label("Exporter le PDF annoté", systemImage: "doc.richtext") }
-                    Button { exporterMarkdown() } label: { Label("Exporter les notes (Markdown)", systemImage: "text.document") }
+                    Button { exporterMarkdown() } label: { Label("Exporter les notes (Markdown)", systemImage: "doc.plaintext") }
                     Divider()
                     Button { regle = true } label: { Label("Réglages du livre", systemImage: "slider.horizontal.3") }
                 } label: {

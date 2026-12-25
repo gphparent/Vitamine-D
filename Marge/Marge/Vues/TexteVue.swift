@@ -136,11 +136,10 @@ private struct Passage: View, Equatable {
         for phrase in phrases {
             var morceau = AttributedString(texte.lisible(phrase) + " ")
             if phrase == courante {
-                morceau.backgroundColor = Color.yellow.opacity(0.35)
+                morceau.swiftUI.backgroundColor = Color.yellow.opacity(0.35)
             }
             if notes.contains(where: { $0.debut == phrase.lowerBound }) {
-                morceau.underlineStyle = .single
-                morceau.underlineColor = UIColor.tintColor
+                morceau.swiftUI.underlineStyle = Text.LineStyle(pattern: .solid, color: .accentColor)
             }
             resultat += morceau
         }
