@@ -78,6 +78,7 @@ struct TexteVue: View {
 
     /// Le numero de page, affiche seulement au premier passage de chaque page.
     private func page(_ indice: Int) -> Int? {
+        guard seance.livre.aDesPages else { return nil }
         let page = seance.texte.page(de: seance.passages[indice].lowerBound)
         if indice > 0, seance.texte.page(de: seance.passages[indice - 1].lowerBound) == page { return nil }
         return page + 1

@@ -66,6 +66,10 @@ struct Livre: Codable, Identifiable, Equatable {
 
     var notes: [Note] = []
 
+    /// Faux pour un livre ajoute a partir d'un fichier texte : il n'a ni
+    /// pages ni PDF, et tout ce qui les montre s'efface.
+    var aDesPages: Bool { nombrePages > 0 }
+
     var avancement: Double {
         switch mode {
         case .narration:

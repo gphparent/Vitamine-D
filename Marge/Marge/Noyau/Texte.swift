@@ -29,6 +29,17 @@ struct TexteLivre: Sendable {
 
     var longueur: Int { unites.count }
 
+    /// Le contenu d'un fichier texte, quel que soit l'outil qui l'a ecrit :
+    /// UTF-8 avec ou sans marque d'ordre, sinon l'encodage de Windows ; les
+    /// fins de ligne sont ramenees a un simple saut.
+    static func dechiffrer(_ donnees: Data) -> String? {
+        guard var texte = String(data: donnees, encoding: .utf8)
+                ?? String(data: donnees, encoding: .windowsCP1252) else { return nil }
+        if texte.unicodeScalars.first == "\u{FEFF}" { texte.unicodeScalars.removeFirst() }
+        return texte.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+    }
+
     func extrait(_ plage: Range<Int>) -> String {
         let bas = max(0, min(plage.lowerBound, longueur))
         let haut = max(bas, min(plage.upperBound, longueur))

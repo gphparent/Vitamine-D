@@ -114,7 +114,9 @@ struct ReglagesLivreView: View {
                     Picker("Langue", selection: $langue) {
                         ForEach(ImportView.langues, id: \.0) { Text($0.1).tag($0.0) }
                     }
-                    LabeledContent("Pages", value: "\(seance.livre.nombrePages)")
+                    if seance.livre.aDesPages {
+                        LabeledContent("Pages", value: "\(seance.livre.nombrePages)")
+                    }
                 }
 
                 if seance.livre.mode == .narration {

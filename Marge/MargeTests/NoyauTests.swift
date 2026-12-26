@@ -232,6 +232,7 @@ final class ExportsTests: XCTestCase {
         let texte = TexteLivre(pages: ["Première phrase. Deuxième phra-\nse, plus longue.", "Troisième phrase."])
         let phrases = texte.phrases()
         var livre = Livre(titre: "Les \"Confessions\"", mode: .narration)
+        livre.nombrePages = 2
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         livre.notes = [
             Note(date: date, texte: "Note sur la fin ", debut: phrases[2].lowerBound, fin: phrases[2].upperBound,
@@ -244,6 +245,26 @@ final class ExportsTests: XCTestCase {
         XCTAssertTrue(md.contains("## Page 2\n\n> Troisième phrase.\n\nNote sur la fin\n"))
         XCTAssertTrue(md.contains("endroit approximatif"))
         XCTAssertLessThan(md.range(of: "milieu")!.lowerBound, md.range(of: "la fin")!.lowerBound)
+    }
+
+    func testUnLivreSansPagesNEnAnnoncePas() {
+        // Un livre ajoute a partir d'un fichier texte : pas de PDF, pas de pages.
+        let texte = TexteLivre(pages: ["Première phrase. Deuxième phrase."])
+        let phrases = texte.phrases()
+        var livre = Livre(titre: "La Trinité, livre VIII", mode: .enregistrement)
+        livre.notes = [Note(texte: "Ma note", debut: phrases[1].lowerBound, fin: phrases[1].upperBound)]
+        let md = ExportMarkdown.texte(livre: livre, texte: texte)
+        XCTAssertFalse(livre.aDesPages)
+        XCTAssertFalse(md.contains("## Page"))
+        XCTAssertTrue(md.contains("> Deuxième phrase.\n\nMa note\n"))
+    }
+
+    func testUnFichierTexteSeLitQuelQueSoitSonEncodage() {
+        let attendu = "Évêque pieux.\nEt savant."
+        XCTAssertEqual(TexteLivre.dechiffrer(Data("Évêque pieux.\r\nEt savant.".utf8)), attendu)
+        XCTAssertEqual(TexteLivre.dechiffrer(Data([0xEF, 0xBB, 0xBF]) + Data(attendu.utf8)), attendu)
+        // « Évêque » ecrit par un outil Windows : C9 n'est pas de l'UTF-8.
+        XCTAssertEqual(TexteLivre.dechiffrer(Data([0xC9, 0x76, 0xEA, 0x71, 0x75, 0x65])), "Évêque")
     }
 
     func testLeNomDeFichier() {

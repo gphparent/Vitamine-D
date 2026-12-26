@@ -6,11 +6,15 @@ import Vision
 /// Du PDF au texte : la couche de texte du PDF quand elle existe, sinon la
 /// lecture de l'image de la page par Gemini (et, a defaut de cle ou en cas de
 /// refus, par la reconnaissance de texte de l'appareil).
+///
+/// Un fichier texte deja relu peut tenir lieu de PDF : il est pris tel quel,
+/// sans OCR, et le livre n'a alors ni pages ni PDF.
 @MainActor
 enum Preparation {
 
     struct Demande {
-        var pdf: URL
+        /// Le PDF du livre, ou un fichier texte (.txt, .md) qui en tient lieu.
+        var document: URL
         var titre: String
         var mode: Mode
         var langue: String
@@ -28,8 +32,18 @@ enum Preparation {
         try FileManager.default.createDirectory(at: Magasin.audio(livre.id), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: Magasin.voix(livre.id), withIntermediateDirectories: true)
 
+        let estUnPDF = demande.document.pathExtension.lowercased() == "pdf"
         do {
-            try copier(demande.pdf, vers: Magasin.pdf(livre.id))
+            try await copierAudios(demande.audios, dans: &livre)
+            if !estUnPDF {
+                let texte = try lireFichierTexte(demande.document)
+                livre.longueurTexte = TexteLivre(pages: [texte]).longueur
+                livre.pret = true
+                Magasin.ecrireTexte(TexteStocke(pages: [texte], natives: [false]), livre.id)
+                magasin.enregistrer(livre)
+                return livre
+            }
+            try copier(demande.document, vers: Magasin.pdf(livre.id))
             guard let document = PDFDocument(url: Magasin.pdf(livre.id)), document.pageCount > 0 else {
                 throw Gemini.Erreur.refus("Ce fichier n'est pas un PDF lisible.")
             }
@@ -37,19 +51,6 @@ enum Preparation {
                 throw Gemini.Erreur.refus("Ce PDF est protégé par un mot de passe.")
             }
             livre.nombrePages = document.pageCount
-
-            let triees = demande.audios.sorted {
-                $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
-            }
-            for (i, source) in triees.enumerated() {
-                let nom = String(format: "%03d-", i) + source.lastPathComponent
-                let cible = Magasin.audio(livre.id).appendingPathComponent(nom)
-                try copier(source, vers: cible)
-                livre.pistes.append(Piste(fichier: nom, duree: await Son.duree(de: cible)))
-            }
-            if livre.mode == .enregistrement, livre.dureeTotale <= 0 {
-                throw Gemini.Erreur.refus("Aucun des fichiers audio n'a pu être lu. Les livres protégés (Audible, Apple Books) ne sont pas lisibles par une autre appli.")
-            }
 
             var pages: [String?] = []
             var natives: [Bool] = []
@@ -71,6 +72,32 @@ enum Preparation {
             throw error
         }
         return livre
+    }
+
+    /// Copie les enregistrements dans l'appli, dans l'ordre de leur nom.
+    private static func copierAudios(_ audios: [URL], dans livre: inout Livre) async throws {
+        let triees = audios.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+        for (i, source) in triees.enumerated() {
+            let nom = String(format: "%03d-", i) + source.lastPathComponent
+            let cible = Magasin.audio(livre.id).appendingPathComponent(nom)
+            try copier(source, vers: cible)
+            livre.pistes.append(Piste(fichier: nom, duree: await Son.duree(de: cible)))
+        }
+        if livre.mode == .enregistrement, livre.dureeTotale <= 0 {
+            throw Gemini.Erreur.refus("Aucun des fichiers audio n'a pu être lu. Les livres protégés (Audible, Apple Books) ne sont pas lisibles par une autre appli.")
+        }
+    }
+
+    private static func lireFichierTexte(_ source: URL) throws -> String {
+        let acces = source.startAccessingSecurityScopedResource()
+        defer { if acces { source.stopAccessingSecurityScopedResource() } }
+        guard let texte = TexteLivre.dechiffrer(try Data(contentsOf: source)),
+              texte.unicodeScalars.contains(where: { $0.properties.isAlphabetic }) else {
+            throw Gemini.Erreur.refus("Ce fichier ne contient pas de texte lisible.")
+        }
+        return texte
     }
 
     private static func copier(_ source: URL, vers cible: URL) throws {

@@ -6,7 +6,7 @@ struct ImportView: View {
     @Environment(Magasin.self) private var magasin
     @Environment(\.dismiss) private var fermer
 
-    @State private var pdf: URL?
+    @State private var document: URL?
     @State private var titre = ""
     @State private var mode = Mode.narration
     @State private var langue = "fr-CA"
@@ -28,7 +28,7 @@ struct ImportView: View {
                     Button {
                         choisitPDF = true
                     } label: {
-                        Label(pdf?.lastPathComponent ?? "Choisir le PDF", systemImage: "doc.richtext")
+                        Label(document?.lastPathComponent ?? "Choisir le PDF ou le texte", systemImage: "doc.richtext")
                     }
                     TextField("Titre", text: $titre)
                     Picker("Langue du livre", selection: $langue) {
@@ -59,10 +59,17 @@ struct ImportView: View {
                          : "Les fichiers sont lus dans l'ordre de leur nom. L'endroit du texte est retrouvé en écoutant le narrateur ; les livres protégés (Audible) ne sont pas lisibles.")
                 }
 
-                Section {
-                    Toggle("Relire toutes les pages par OCR", isOn: $toutRelire)
-                } footer: {
-                    Text("Les pages numérisées sont toujours lues par Gemini. Active ceci si le texte incrusté dans le PDF est truffé de fautes ; les notes seront alors épinglées en marge de la page plutôt que surlignées.")
+                if estUnTexte {
+                    Section {
+                    } footer: {
+                        Text("Un fichier texte est pris tel quel, sans OCR : c'est le bon choix pour un texte déjà relu. Le livre n'aura pas d'onglet PDF ; les notes s'exportent en Markdown.")
+                    }
+                } else {
+                    Section {
+                        Toggle("Relire toutes les pages par OCR", isOn: $toutRelire)
+                    } footer: {
+                        Text("Les pages numérisées sont toujours lues par Gemini. Active ceci si le texte incrusté dans le PDF est truffé de fautes ; les notes seront alors épinglées en marge de la page plutôt que surlignées.")
+                    }
                 }
 
                 if let erreur {
@@ -78,14 +85,14 @@ struct ImportView: View {
                         ProgressView()
                     } else {
                         Button("Ajouter") { ajouter() }
-                            .disabled(pdf == nil || titre.trimmingCharacters(in: .whitespaces).isEmpty
+                            .disabled(document == nil || titre.trimmingCharacters(in: .whitespaces).isEmpty
                                       || (mode == .enregistrement && audios.isEmpty))
                     }
                 }
             }
-            .fileImporter(isPresented: $choisitPDF, allowedContentTypes: [.pdf]) { resultat in
+            .fileImporter(isPresented: $choisitPDF, allowedContentTypes: [.pdf, .plainText]) { resultat in
                 if case .success(let url) = resultat {
-                    pdf = url
+                    document = url
                     if titre.isEmpty { titre = url.deletingPathExtension().lastPathComponent }
                 }
             }
@@ -99,13 +106,17 @@ struct ImportView: View {
         }
     }
 
+    private var estUnTexte: Bool {
+        document.map { $0.pathExtension.lowercased() != "pdf" } ?? false
+    }
+
     private func ajouter() {
-        guard let pdf else { return }
+        guard let document else { return }
         enCours = true
         erreur = nil
         let demande = Preparation.Demande(
-            pdf: pdf, titre: titre.trimmingCharacters(in: .whitespaces), mode: mode, langue: langue,
-            audios: mode == .enregistrement ? audios : [], toutRelire: toutRelire)
+            document: document, titre: titre.trimmingCharacters(in: .whitespaces), mode: mode, langue: langue,
+            audios: mode == .enregistrement ? audios : [], toutRelire: toutRelire && !estUnTexte)
         Task {
             do {
                 let livre = try await Preparation.importer(demande, dans: magasin)

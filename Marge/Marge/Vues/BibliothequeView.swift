@@ -15,7 +15,7 @@ struct BibliothequeView: View {
                     ContentUnavailableView {
                         Label("Aucun livre", systemImage: "books.vertical")
                     } description: {
-                        Text("Ajoute un PDF : Marge le lit, le met en voix et garde tes notes dictées à l'endroit exact du texte.")
+                        Text("Ajoute un PDF ou un texte : Marge le lit, le met en voix et garde tes notes dictées à l'endroit exact du texte.")
                     } actions: {
                         Button("Ajouter un livre") { importe = true }
                             .buttonStyle(.borderedProminent)

@@ -26,7 +26,7 @@ enum ExportMarkdown {
         var pageCourante = -1
         for note in notes {
             let page = texte.page(de: note.debut) + 1
-            if page != pageCourante {
+            if livre.aDesPages, page != pageCourante {
                 lignes += ["## Page \(page)", ""]
                 pageCourante = page
             }

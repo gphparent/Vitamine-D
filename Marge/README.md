@@ -5,9 +5,10 @@ Application iPhone pour écouter un livre à partir de son PDF et **dicter des n
 ## La chaîne
 
 1. **Le PDF.** On l'ajoute depuis Fichiers. Les pages qui portent du texte sont lues telles quelles ; les pages numérisées sont envoyées en image à Gemini, qui en rend le texte (OCR). Sans clé, ou si Gemini refuse une page, la reconnaissance de texte de l'appareil prend le relais.
+   Un **fichier texte** (`.txt`, `.md`) peut tenir lieu de PDF : il est pris tel quel, sans OCR. C'est le bon choix pour un texte déjà relu et corrigé, avec ou sans son enregistrement. Le livre n'a alors ni pages ni onglet PDF, et ses notes s'exportent en Markdown.
 2. **La voix.** Le texte est découpé en passages d'environ une minute. Chaque passage est mis en voix par Gemini (`gemini-3.8-flash-tts` par défaut), compressé en AAC et gardé dans l'appareil. L'appli garde quelques minutes d'avance sur l'écoute ; « Tout mettre en voix maintenant » prépare le livre entier pour l'écoute hors ligne.
 3. **L'écoute.** Lecture en arrière-plan, commandes de l'écran verrouillé, ±30 s, vitesse de 0,8× à 2×. Le texte défile et la phrase en cours est surlignée ; l'onglet PDF montre la même phrase dans le document d'origine.
-4. **Les notes.** Le bouton micro met le livre en pause et ouvre la dictée. La note est transcrite, la voix d'origine est gardée avec elle, et la lecture reprend. On peut ensuite la corriger, la décaler d'une phrase, la réécouter ou la retrouver dans le PDF.
+4. **Les notes.** Le bouton crayon ouvre une note à taper au clavier, sans micro ni enregistrement. Le bouton micro met le livre en pause et ouvre la dictée. La note est transcrite, la voix d'origine est gardée avec elle, et la lecture reprend. On peut ensuite la corriger, la décaler d'une phrase, la réécouter ou la retrouver dans le PDF.
 5. **Les exports.** Un **PDF annoté** (passage surligné, note en commentaire, lisible dans tout lecteur PDF) et un fichier **Markdown** (page, citation, note) prêt pour Obsidian.
 
 ## Deux sources de son

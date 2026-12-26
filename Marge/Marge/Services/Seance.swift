@@ -3,7 +3,7 @@ import Foundation
 import MediaPlayer
 import Observation
 
-/// Une note en train d'etre dictee.
+/// Une note en train d'etre dictee, ou tapee au clavier.
 struct Brouillon: Identifiable {
     let id = UUID()
     /// Ou l'on en etait dans le texte quand le micro a ete ouvert.
@@ -11,6 +11,8 @@ struct Brouillon: Identifiable {
     var instant: (indice: Int, temps: Double)
     var reprendre: Bool
     var fichier: String
+    /// Vrai quand la note s'ecrit au clavier : le micro reste ferme.
+    var auClavier = false
 }
 
 /// Le livre ouvert : sa lecture, sa mise en voix et ses notes. Vit au niveau
@@ -329,7 +331,7 @@ final class Seance {
     private func annoncer() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: livre.titre,
-            MPMediaItemPropertyArtist: "Page \(pageCourante + 1) sur \(max(1, livre.nombrePages))",
+            MPMediaItemPropertyArtist: livre.aDesPages ? "Page \(pageCourante + 1) sur \(livre.nombrePages)" : "Marge",
             MPMediaItemPropertyPlaybackDuration: dureeCourante,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: livre.temps,
             MPNowPlayingInfoPropertyPlaybackRate: enLecture && !enAttente ? Double(livre.vitesse) : 0,
@@ -466,22 +468,32 @@ final class Seance {
         phrases.isEmpty ? 0..<0 : phrases[TexteLivre.indice(dans: phrases, de: max(0, position - 40))]
     }
 
-    /// Met le livre en pause et ouvre le micro.
-    func commencerNote() {
+    /// Met le livre en pause et ouvre le micro — ou, au clavier, une simple
+    /// zone de texte.
+    func commencerNote(auClavier: Bool = false) {
         guard brouillon == nil, !phrases.isEmpty else { return }
         let reprendre = enLecture
         pause()
         let nom = UUID().uuidString + ".m4a"
         brouillon = Brouillon(position: position, instant: (livre.indice, livre.temps),
-                              reprendre: reprendre, fichier: nom)
+                              reprendre: reprendre, fichier: nom, auClavier: auClavier)
+        if auClavier { return }
         let fichier = Magasin.voix(livre.id).appendingPathComponent(nom)
         let langue = langueDesNotes
         Task { await dictee.demarrer(langue: langue, fichier: fichier) }
     }
 
-    func garderNote() async {
+    /// Garde la note. `tape` est le texte d'une note ecrite au clavier ; une
+    /// note tapee restee vide est abandonnee.
+    func garderNote(tape: String = "") async {
         guard let brouillon else { return }
-        let dicte = await dictee.arreter().trimmingCharacters(in: .whitespacesAndNewlines)
+        let dicte: String
+        if brouillon.auClavier {
+            dicte = tape.trimmingCharacters(in: .whitespacesAndNewlines)
+            if dicte.isEmpty { annulerNote(); return }
+        } else {
+            dicte = await dictee.arreter().trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let plage = phrase(pour: brouillon.position)
         let fichier = Magasin.voix(livre.id).appendingPathComponent(brouillon.fichier)
         let taille = (try? fichier.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0

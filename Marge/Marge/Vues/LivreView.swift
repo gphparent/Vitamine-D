@@ -50,7 +50,9 @@ private struct Lecture: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Vue", selection: $onglet) {
-                ForEach(Onglet.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                ForEach(Onglet.allCases.filter { $0 != .pdf || seance.livre.aDesPages }, id: \.self) {
+                    Text($0.rawValue).tag($0)
+                }
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
@@ -79,7 +81,9 @@ private struct Lecture: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { exporterPDF() } label: { Label("Exporter le PDF annoté", systemImage: "doc.richtext") }
+                    if seance.livre.aDesPages {
+                        Button { exporterPDF() } label: { Label("Exporter le PDF annoté", systemImage: "doc.richtext") }
+                    }
                     Button { exporterMarkdown() } label: { Label("Exporter les notes (Markdown)", systemImage: "doc.plaintext") }
                     Divider()
                     Button { regle = true } label: { Label("Réglages du livre", systemImage: "slider.horizontal.3") }
@@ -138,7 +142,9 @@ private struct BarreLecture: View {
         VStack(spacing: 8) {
             ProgressView(value: min(1, max(0, avancement)))
             HStack {
-                Text("Page \(seance.pageCourante + 1) sur \(max(1, seance.livre.nombrePages))")
+                if seance.livre.aDesPages {
+                    Text("Page \(seance.pageCourante + 1) sur \(seance.livre.nombrePages)")
+                }
                 Spacer()
                 Text(etat)
             }
@@ -191,6 +197,12 @@ private struct BarreLecture: View {
                     .frame(width: 48, height: 48)
                     .accessibilityLabel("Avancer de 30 secondes")
                 Spacer()
+
+                Button { seance.commencerNote(auClavier: true) } label: {
+                    Image(systemName: "square.and.pencil").font(.title3)
+                }
+                .frame(width: 44, height: 48)
+                .accessibilityLabel("Écrire une note")
 
                 Button { seance.commencerNote() } label: {
                     Image(systemName: "mic.fill")

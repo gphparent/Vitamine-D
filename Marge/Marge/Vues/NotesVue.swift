@@ -20,9 +20,11 @@ struct NotesVue: View {
                 ForEach(notes) { note in
                     Button { ouvrir(note) } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Page \(seance.texte.page(de: note.debut) + 1)\(note.approximative ? " · endroit approximatif" : "")")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                            if let entete = entete(note) {
+                                Text(entete)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
                             Text("« \(seance.texte.lisible(note.plage)) »")
                                 .font(.callout)
                                 .italic()
@@ -40,6 +42,17 @@ struct NotesVue: View {
             }
             .listStyle(.plain)
         }
+    }
+}
+
+extension NotesVue {
+    /// « Page 12 · endroit approximatif » ; rien pour une note sure d'un livre
+    /// sans pages.
+    fileprivate func entete(_ note: Note) -> String? {
+        var parties: [String] = []
+        if seance.livre.aDesPages { parties.append("Page \(seance.texte.page(de: note.debut) + 1)") }
+        if note.approximative { parties.append("endroit approximatif") }
+        return parties.isEmpty ? nil : parties.joined(separator: " · ")
     }
 }
 
@@ -77,7 +90,9 @@ struct NoteView: View {
                         }
                         .font(.callout)
                     } header: {
-                        Text("Page \(seance.texte.page(de: note.debut) + 1)")
+                        if seance.livre.aDesPages {
+                            Text("Page \(seance.texte.page(de: note.debut) + 1)")
+                        }
                     } footer: {
                         if note.approximative {
                             Text("L'endroit a été estimé : la voix du narrateur n'a pas été reconnue dans le texte. Ajuste-le avec les flèches.")
@@ -93,7 +108,9 @@ struct NoteView: View {
                         if let voix = seance.voix(de: note) {
                             Button { ecouter(voix) } label: { Label("Réécouter ma voix", systemImage: "play.circle") }
                         }
-                        Button { voirDansLePDF(note.plage) } label: { Label("Voir dans le PDF", systemImage: "doc.text.magnifyingglass") }
+                        if seance.livre.aDesPages {
+                            Button { voirDansLePDF(note.plage) } label: { Label("Voir dans le PDF", systemImage: "doc.text.magnifyingglass") }
+                        }
                         Button {
                             seance.aller(auTexte: note.debut)
                             fermer()
@@ -131,37 +148,61 @@ struct NoteView: View {
     }
 }
 
-/// La dictee en cours : la phrase visee, ce que le micro comprend, et deux
+/// La note en cours : ce que le micro comprend, ou ce qu'on tape, et deux
 /// gros boutons.
 struct PriseDeNoteView: View {
 
     let seance: Seance
     let brouillon: Brouillon
     @State private var garde = false
+    @State private var tape = ""
+    @FocusState private var clavier: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Image(systemName: "mic.fill")
-                    .foregroundStyle(.red)
-                    .symbolEffect(.pulse, isActive: seance.dictee.active)
-                Text(seance.dictee.active ? "Je t'écoute…" : "Ouverture du micro…")
-                    .font(.headline)
+                if brouillon.auClavier {
+                    Image(systemName: "square.and.pencil")
+                    Text("Ma note").font(.headline)
+                } else {
+                    Image(systemName: "mic.fill")
+                        .foregroundStyle(.red)
+                        .symbolEffect(.pulse, isActive: seance.dictee.active)
+                    Text(seance.dictee.active ? "Je t'écoute…" : "Ouverture du micro…")
+                        .font(.headline)
+                }
                 Spacer()
-                Text("Page \(seance.texte.page(de: brouillon.position) + 1)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if seance.livre.aDesPages {
+                    Text("Page \(seance.texte.page(de: brouillon.position) + 1)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
-            ScrollView {
-                Text(seance.dictee.texte.isEmpty ? "Parle : ta note s'écrit ici." : seance.dictee.texte)
+            if brouillon.auClavier {
+                if let phrase = seance.phraseCourante {
+                    Text("« \(seance.texte.lisible(phrase)) »")
+                        .font(.callout)
+                        .italic()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+                TextEditor(text: $tape)
                     .font(.title3)
-                    .foregroundStyle(seance.dictee.texte.isEmpty ? .secondary : .primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+                    .focused($clavier)
+                    .frame(maxHeight: .infinity)
+                    .onAppear { clavier = true }
+            } else {
+                ScrollView {
+                    Text(seance.dictee.texte.isEmpty ? "Parle : ta note s'écrit ici." : seance.dictee.texte)
+                        .font(.title3)
+                        .foregroundStyle(seance.dictee.texte.isEmpty ? .secondary : .primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
-            if let erreur = seance.dictee.erreur {
-                Text(erreur).font(.callout).foregroundStyle(.orange)
+                if let erreur = seance.dictee.erreur {
+                    Text(erreur).font(.callout).foregroundStyle(.orange)
+                }
             }
 
             HStack(spacing: 12) {
@@ -174,12 +215,13 @@ struct PriseDeNoteView: View {
 
                 Button {
                     garde = true
-                    Task { await seance.garderNote() }
+                    Task { await seance.garderNote(tape: tape) }
                 } label: {
                     Text(garde ? "Un instant…" : "Garder la note").frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(garde)
+                .disabled(garde || (brouillon.auClavier
+                                    && tape.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             }
         }
         .padding()
