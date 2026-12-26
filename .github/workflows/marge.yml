@@ -112,6 +112,15 @@ jobs:
           [ "$souci" -eq 0 ] || exit 1
           echo "Cle et identifiants bien formes."
 
+      - name: Enregistrer l'identifiant de paquet
+        run: |
+          # Sans effet s'il existe deja. Il doit exister pour que la fiche
+          # puisse etre creee dans App Store Connect (menu « Identifiant de
+          # lot » du formulaire « Nouvelle app »).
+          python3 Tools/enregistrer-identifiant.py \
+            "$RUNNER_TEMP/private_keys/AuthKey_$ASC_KEY_ID.p8" \
+            "$ASC_KEY_ID" "$ASC_ISSUER_ID" ca.gphparent.Marge "Marge"
+
       - name: Eprouver les identifiants aupres d'Apple
         run: |
           # Xcode signale un refus 401 au milieu de l'archivage sans dire
