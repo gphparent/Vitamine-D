@@ -5,6 +5,7 @@ struct BibliothequeView: View {
     @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
     @State private var importe = false
+    @State private var importeEnLot = false
     @State private var regle = false
     @State private var aSupprimer: Livre?
 
@@ -19,6 +20,7 @@ struct BibliothequeView: View {
                     } actions: {
                         Button("Ajouter un livre") { importe = true }
                             .buttonStyle(.borderedProminent)
+                        Button("Importer plusieurs livres") { importeEnLot = true }
                     }
                 } else {
                     List {
@@ -39,11 +41,19 @@ struct BibliothequeView: View {
                         .accessibilityLabel("Réglages")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { importe = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Ajouter un livre")
+                    Menu {
+                        Button { importe = true } label: { Label("Ajouter un livre", systemImage: "doc.badge.plus") }
+                        Button { importeEnLot = true } label: {
+                            Label("Importer plusieurs livres", systemImage: "square.stack.3d.up")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Ajouter des livres")
                 }
             }
             .sheet(isPresented: $importe) { ImportView() }
+            .sheet(isPresented: $importeEnLot) { ImportGroupeView() }
             .sheet(isPresented: $regle) { ReglagesView() }
             .confirmationDialog("Supprimer ce livre, son audio et ses notes ?",
                                 isPresented: Binding(get: { aSupprimer != nil }, set: { if !$0 { aSupprimer = nil } }),

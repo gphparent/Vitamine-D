@@ -353,4 +353,33 @@ final class GeminiFormatsTests: XCTestCase {
         XCTAssertEqual(GeminiFormats.choisir(prefere: "disparu-tts", parmi: GeminiFormats.voix(parmi: liste), eviter: ["lite"]), "gemini-3.8-flash-tts")
         XCTAssertEqual(GeminiFormats.choisir(prefere: "hors-ligne", parmi: []), "hors-ligne")
     }
+
+    // MARK: - Import groupe
+
+    func testLesFichiersSeRangentEnLivresParLeurNom() {
+        let noms = ["Scully - Nativitas.mp3", "Hilaire - Livre VIII.txt", "Scully - Nativitas.txt",
+                    "Hilaire - Livre VIII.mp3", "Hilaire - Livre II.txt", "notes.docx", "Orphelin.mp3"]
+        let rendu = Appariement.grouper(noms)
+        XCTAssertEqual(rendu.lots.map(\.titre), ["Hilaire - Livre II", "Hilaire - Livre VIII", "Scully - Nativitas"])
+        XCTAssertEqual(rendu.lots[0], Appariement.Lot(titre: "Hilaire - Livre II", document: 4, audios: []))
+        XCTAssertEqual(rendu.lots[1].audios, [3])
+        XCTAssertEqual(rendu.lots[2], Appariement.Lot(titre: "Scully - Nativitas", document: 2, audios: [0]))
+        XCTAssertEqual(rendu.ecartes, [5, 6])
+    }
+
+    func testLesPartiesDUnEnregistrementSuiventLeurLivre() {
+        let noms = ["Roman - 10.mp3", "Roman - 2.mp3", "roman.PDF", "Romance.m4b", "Roman.txt", "Roman - 1.MP3"]
+        let rendu = Appariement.grouper(noms)
+        // Le texte l'emporte sur le PDF du meme nom ; « Romance » n'est pas une partie de « Roman ».
+        XCTAssertEqual(rendu.lots, [Appariement.Lot(titre: "Roman", document: 4, audios: [5, 1, 0])])
+        XCTAssertEqual(rendu.ecartes, [2, 3])
+    }
+
+    func testLaLangueDUnTexteSeDevine() {
+        XCTAssertEqual(Appariement.langue(de: "Le bienheureux apôtre est celui qui, dans les lettres, enseigne que la foi et les vertus ne sont pas pour une seule Église."), "fr")
+        XCTAssertEqual(Appariement.langue(de: "In the previous chapters we examined the nature of the Son and that which is said of the Father, with respect to the Spirit, as not for the reader to guess."), "en")
+        XCTAssertNil(Appariement.langue(de: "12345 — ???"))
+        XCTAssertEqual(Appariement.region("fr", defaut: "fr-FR"), "fr-FR")
+        XCTAssertEqual(Appariement.region("en", defaut: "fr-CA"), "en-US")
+    }
 }
