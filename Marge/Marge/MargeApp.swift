@@ -14,6 +14,7 @@ struct MargeApp: App {
             BibliothequeView()
                 .environment(appli)
                 .environment(appli.magasin)
+                .environment(appli.habitudes)
         }
     }
 }
@@ -24,6 +25,7 @@ struct MargeApp: App {
 final class Appli {
 
     let magasin = Magasin()
+    let habitudes = Habitudes()
     private(set) var seance: Seance?
 
     /// Ouvre un livre, ou rend la seance en cours si c'est deja le bon : le
@@ -33,7 +35,7 @@ final class Appli {
         guard let livre = magasin.livre(id), livre.pret,
               let stocke = Magasin.lireTexte(id) else { return nil }
         seance?.fermer()
-        let nouvelle = Seance(livre: livre, stocke: stocke, magasin: magasin)
+        let nouvelle = Seance(livre: livre, stocke: stocke, magasin: magasin, habitudes: habitudes)
         seance = nouvelle
         return nouvelle
     }

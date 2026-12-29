@@ -354,3 +354,95 @@ final class GeminiFormatsTests: XCTestCase {
         XCTAssertEqual(GeminiFormats.choisir(prefere: "hors-ligne", parmi: []), "hors-ligne")
     }
 }
+
+final class JournalTests: XCTestCase {
+
+    private let calendrier: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/Toronto")!
+        return c
+    }()
+
+    private func jour(_ n: Int) -> Date {
+        calendrier.date(from: DateComponents(year: 2026, month: 12, day: n, hour: 21))!
+    }
+
+    private func journal(reussis: [Int]) -> Journal {
+        var j = Journal()
+        for n in reussis { j.ecouter(20 * 60, le: jour(n), calendrier) }
+        return j
+    }
+
+    func testLObjectifNEstFeteQuUneFois() {
+        var j = Journal()
+        XCTAssertFalse(j.ecouter(19 * 60, le: jour(10), calendrier))
+        XCTAssertEqual(j.part(jour(10), calendrier), 0.95, accuracy: 0.001)
+        XCTAssertTrue(j.ecouter(90, le: jour(10), calendrier))
+        XCTAssertFalse(j.ecouter(600, le: jour(10), calendrier))
+        XCTAssertEqual(j.part(jour(10), calendrier), 1)
+        XCTAssertTrue(j.reussi(jour(10), calendrier))
+    }
+
+    func testLeJourChangeAMinuitHeureLocale() {
+        var j = Journal()
+        let tard = calendrier.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 23, minute: 59))!
+        j.ecouter(60, le: tard, calendrier)
+        j.ecouter(60, le: tard.addingTimeInterval(120), calendrier)
+        XCTAssertEqual(j.jours["2026-12-10"]?.secondes, 60)
+        XCTAssertEqual(j.jours["2026-12-11"]?.secondes, 60)
+    }
+
+    func testLaSerie() {
+        XCTAssertEqual(journal(reussis: []).serie(au: jour(10), calendrier), 0)
+        XCTAssertEqual(journal(reussis: [8, 9, 10]).serie(au: jour(10), calendrier), 3)
+        // Aujourd'hui pas encore ecoute : la serie d'hier tient toujours.
+        XCTAssertEqual(journal(reussis: [8, 9]).serie(au: jour(10), calendrier), 2)
+    }
+
+    func testUnJourManqueEstPardonneParSemaine() {
+        // Le 7 manque, mais le 6 etait reussi : la serie continue, sans compter le 7.
+        let j = journal(reussis: [4, 5, 6, 8, 9, 10])
+        XCTAssertEqual(j.serie(au: jour(10), calendrier), 6)
+        // Deux manques dans la meme semaine : le second casse la serie.
+        XCTAssertEqual(journal(reussis: [3, 4, 6, 8, 9, 10]).serie(au: jour(10), calendrier), 4)
+        // Deux jours manques de suite : rien a sauver.
+        XCTAssertEqual(journal(reussis: [4, 5, 6, 9, 10]).serie(au: jour(10), calendrier), 2)
+    }
+
+    func testLeSursis() {
+        // Hier manque, avant-hier reussi : la serie tient par la grace.
+        let j = journal(reussis: [7, 8])
+        XCTAssertEqual(j.serie(au: jour(10), calendrier), 2)
+        XCTAssertTrue(j.enSursis(au: jour(10), calendrier))
+        XCTAssertFalse(journal(reussis: [8, 9]).enSursis(au: jour(10), calendrier))
+        // Un jour de plus sans ecouter, et elle est perdue.
+        XCTAssertEqual(j.serie(au: jour(11), calendrier), 0)
+    }
+
+    func testLaSemaineEtLeRythme() {
+        var j = journal(reussis: [9, 10])
+        j.ecouter(10 * 60, le: jour(7), calendrier)
+        let semaine = j.semaine(au: jour(10), calendrier)
+        XCTAssertEqual(semaine.map(\.part), [0, 0, 0, 0.5, 0, 1, 1])
+        XCTAssertEqual(j.rythme(au: jour(10), calendrier), 50 * 60 / 7, accuracy: 0.01)
+        // Trois heures a 50 min par semaine : vingt-six jours.
+        XCTAssertEqual(j.joursPourFinir(reste: 3 * 3600, au: jour(10), calendrier), 26)
+        // Sans ecoute recente, on compte au rythme de l'objectif.
+        XCTAssertEqual(Journal().joursPourFinir(reste: 3600, au: jour(10), calendrier), 3)
+    }
+
+    func testLesPaliers() {
+        XCTAssertNil(Journal.palier(avant: 0, avancement: 0.2))
+        XCTAssertEqual(Journal.palier(avant: 0, avancement: 0.25), 1)
+        XCTAssertEqual(Journal.palier(avant: 1, avancement: 0.76), 3)
+        XCTAssertNil(Journal.palier(avant: 3, avancement: 0.9))
+        XCTAssertEqual(Journal.palier(avant: 3, avancement: 1), 4)
+    }
+
+    func testLeJournalSurvitALaSauvegarde() throws {
+        var j = journal(reussis: [9])
+        j.noter(le: jour(9), calendrier)
+        j.objectifMinutes = 30
+        XCTAssertEqual(try JSONDecoder().decode(Journal.self, from: JSONEncoder().encode(j)), j)
+    }
+}

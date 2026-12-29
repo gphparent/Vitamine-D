@@ -11,6 +11,18 @@ Application iPhone pour écouter un livre à partir de son PDF et **dicter des n
 4. **Les notes.** Le bouton crayon ouvre une note à taper au clavier, sans micro ni enregistrement. Le bouton micro met le livre en pause et ouvre la dictée. La note est transcrite, la voix d'origine est gardée avec elle, et la lecture reprend. On peut ensuite la corriger, la décaler d'une phrase, la réécouter ou la retrouver dans le PDF.
 5. **Les exports.** Un **PDF annoté** (passage surligné, note en commentaire, lisible dans tout lecteur PDF) et un fichier **Markdown** (page, citation, note) prêt pour Obsidian.
 
+## L'habitude
+
+L'appli est bâtie pour qu'on y revienne chaque jour — vers l'écoute et les notes, pas vers l'écran.
+
+- **Un objectif quotidien** (vingt minutes par défaut) et son anneau, en tête de la bibliothèque et dans la barre de lecture. Le temps se compte à l'horloge : vingt minutes à vitesse double restent vingt minutes.
+- **Une série** de jours réussis, avec un jour de grâce par semaine : un empêchement ne remet pas le compteur à zéro, deux de suite oui.
+- **Reprendre en un geste** : la carte du haut ouvre le dernier livre et relance la voix, avec la phrase où l'on s'était arrêté.
+- **Une note retrouvée** chaque jour, tirée parmi toutes les anciennes.
+- **Des jalons** : objectif du jour atteint, quart, moitié, trois quarts et fin du livre.
+- **La date de fin** du livre au rythme des sept derniers jours.
+- **Un rappel** facultatif, à l'heure choisie, seulement si l'objectif n'est pas atteint. Il cite la phrase où l'on s'est arrêté, puis la série en jeu, puis une ancienne note — et se tait après trois jours.
+
 ## Deux sources de son
 
 | | Position dans le texte |
@@ -37,7 +49,7 @@ La clé d'API Gemini se crée sur aistudio.google.com et se colle dans Réglages
 ## Code
 
 ```
-Marge/Noyau/      Texte, découpage, repérage, modèles, exports, formats Gemini — Foundation seule
+Marge/Noyau/      Texte, découpage, repérage, journal d'écoute, modèles, exports, formats Gemini — Foundation seule
 Marge/Services/   Gemini, import et OCR, lecteur et narration (Seance), dictée, annotations PDF
 Marge/Vues/       Bibliothèque, import, lecture (texte / PDF / notes), réglages
 MargeTests/       Tests du noyau

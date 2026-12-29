@@ -39,6 +39,7 @@ private struct Lecture: View {
     }
 
     let seance: Seance
+    @Environment(Habitudes.self) private var habitudes
     @State private var onglet = Onglet.texte
     /// Le passage a montrer dans le PDF a la place de la lecture en cours.
     @State private var montre: Range<Int>?
@@ -76,6 +77,14 @@ private struct Lecture: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { BarreLecture(seance: seance) }
+        .overlay(alignment: .top) {
+            if let fete = habitudes.fete {
+                BandeauFete(fete: fete)
+                    .padding(.top, 52)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.45), value: habitudes.fete)
         .navigationTitle(seance.livre.titre)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -136,10 +145,34 @@ private struct Lecture: View {
 private struct BarreLecture: View {
 
     let seance: Seance
+    @Environment(Habitudes.self) private var habitudes
     private static let vitesses: [Float] = [0.8, 1, 1.15, 1.25, 1.5, 1.75, 2]
+
+    /// L'objectif du jour, la serie, et la date ou le livre sera fini a ce
+    /// rythme : de quoi voir que chaque minute compte.
+    private var habitude: some View {
+        HStack(spacing: 10) {
+            Anneau(part: habitudes.part, epaisseur: 3)
+                .frame(width: 16, height: 16)
+            Text(habitudes.reussi ? "Objectif atteint" : "\(habitudes.minutes) / \(habitudes.journal.objectifMinutes) min")
+            if habitudes.serie > 0 {
+                Label("\(habitudes.serie) j", systemImage: "flame.fill")
+                    .foregroundStyle(Color.accentColor)
+            }
+            Spacer()
+            if let fin = habitudes.fin(reste: seance.reste) {
+                Text("Reste \(Duree.texte(seance.reste)) · fini vers le \(fin.formatted(.dateTime.day().month(.abbreviated)))")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
 
     var body: some View {
         VStack(spacing: 8) {
+            habitude
             ProgressView(value: min(1, max(0, avancement)))
             HStack {
                 if seance.livre.aDesPages {

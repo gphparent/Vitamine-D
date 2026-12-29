@@ -4,12 +4,15 @@ struct BibliothequeView: View {
 
     @Environment(Appli.self) private var appli
     @Environment(Magasin.self) private var magasin
+    @Environment(Habitudes.self) private var habitudes
+    @Environment(\.scenePhase) private var phase
+    @State private var chemin: [UUID] = []
     @State private var importe = false
     @State private var regle = false
     @State private var aSupprimer: Livre?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $chemin) {
             Group {
                 if magasin.livres.isEmpty {
                     ContentUnavailableView {
@@ -22,11 +25,28 @@ struct BibliothequeView: View {
                     }
                 } else {
                     List {
-                        ForEach(magasin.livres) { livre in
-                            rangee(livre)
-                                .swipeActions {
-                                    Button("Supprimer", role: .destructive) { aSupprimer = livre }
+                        Section {
+                            TableauDeBord()
+                            if let dernier {
+                                CarteReprendre(livre: dernier) {
+                                    // Un seul geste : le livre s'ouvre et la voix reprend.
+                                    appli.ouvrir(dernier.id)?.jouer()
+                                    chemin = [dernier.id]
                                 }
+                            }
+                        }
+                        if let retrouvee = CarteNote.duJour(parmi: magasin.livres) {
+                            Section {
+                                CarteNote(livre: retrouvee.0, note: retrouvee.1) { chemin = [retrouvee.0.id] }
+                            }
+                        }
+                        Section("Mes livres") {
+                            ForEach(magasin.livres) { livre in
+                                rangee(livre)
+                                    .swipeActions {
+                                        Button("Supprimer", role: .destructive) { aSupprimer = livre }
+                                    }
+                            }
                         }
                     }
                 }
@@ -53,14 +73,32 @@ struct BibliothequeView: View {
                     aSupprimer = nil
                 }
             }
+            .onChange(of: phase) { _, nouvelle in
+                // A chaque retour dans l'appli, les rappels sont recalcules.
+                if nouvelle == .active { planifier() }
+            }
             .task {
                 magasin.charger()
+                planifier()
                 // Reprend la lecture des pages restee en plan.
                 for livre in magasin.livres where !livre.pret {
                     await Preparation.terminer(livre.id, dans: magasin)
                 }
             }
         }
+    }
+
+    /// Le livre a reprendre : le dernier ecoute, sinon le dernier ajoute.
+    private var dernier: Livre? {
+        let prets = magasin.livres.filter { $0.pret && $0.avancement < 0.999 }
+        return prets.max { ($0.ecoute ?? .distantPast) < ($1.ecoute ?? .distantPast) }
+    }
+
+    private func planifier() {
+        if let dernier, let extrait = dernier.extrait {
+            habitudes.retenir(titre: dernier.titre, extrait: extrait)
+        }
+        habitudes.planifier(noteAncienne: CarteNote.duJour(parmi: magasin.livres)?.1.texte)
     }
 
     @ViewBuilder

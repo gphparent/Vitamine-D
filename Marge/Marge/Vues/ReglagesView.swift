@@ -7,6 +7,9 @@ struct ReglagesView: View {
     @AppStorage(Gemini.Reglage.modeleVoix) private var modeleVoix = ""
     @AppStorage(Gemini.Reglage.modeleTexte) private var modeleTexte = ""
     @AppStorage("langueNotes") private var langueNotes = "fr-CA"
+    @AppStorage(Habitudes.Reglage.rappel) private var rappel = false
+    @AppStorage(Habitudes.Reglage.minute) private var minuteDuRappel = 19 * 60 + 30
+    @Environment(Habitudes.self) private var habitudes
 
     @State private var cle = Trousseau.lire() ?? ""
     @State private var voix: [String] = []
@@ -17,6 +20,29 @@ struct ReglagesView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Stepper("Objectif : \(habitudes.journal.objectifMinutes) min par jour",
+                            value: Binding(get: { habitudes.journal.objectifMinutes },
+                                           set: { habitudes.regler(objectif: $0) }),
+                            in: 5...180, step: 5)
+                    Toggle("Rappel quotidien", isOn: $rappel)
+                    if rappel {
+                        DatePicker("Heure du rappel", selection: Binding(
+                            get: {
+                                Calendar.current.date(bySettingHour: minuteDuRappel / 60, minute: minuteDuRappel % 60,
+                                                      second: 0, of: Date()) ?? Date()
+                            },
+                            set: {
+                                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                                minuteDuRappel = (c.hour ?? 19) * 60 + (c.minute ?? 30)
+                            }), displayedComponents: .hourAndMinute)
+                    }
+                } header: {
+                    Text("Habitude")
+                } footer: {
+                    Text("Un objectif assez petit pour être tenu même les mauvais jours vaut mieux qu'un grand. Le rappel ne sonne que si l'objectif du jour n'est pas atteint, cite la phrase où tu t'es arrêté, et se tait après trois jours sans nouvelles. Un jour manqué par semaine ne casse pas la série.")
+                }
+
                 Section {
                     SecureField("Clé d'API Gemini", text: $cle)
                         .textInputAutocapitalization(.never)
@@ -53,6 +79,14 @@ struct ReglagesView: View {
                     Text("La dictée se fait sur l'appareil quand la langue le permet. Ta voix est toujours gardée avec la note.")
                 }
             }
+            .onChange(of: rappel) { _, actif in
+                guard actif else { habitudes.planifier(); return }
+                Task {
+                    // Sans la permission, l'interrupteur revient a zero.
+                    if await Habitudes.demanderLesRappels() { habitudes.planifier() } else { rappel = false }
+                }
+            }
+            .onChange(of: minuteDuRappel) { _, _ in habitudes.planifier() }
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -66,6 +66,14 @@ struct Livre: Codable, Identifiable, Equatable {
 
     var notes: [Note] = []
 
+    // Habitude — champs optionnels : les livres deja enregistres ne les ont pas.
+    /// Dernier quart du livre fete (1 a 4).
+    var palier: Int?
+    /// Quand on a ecoute ce livre pour la derniere fois.
+    var ecoute: Date?
+    /// La phrase ou l'on s'est arrete, pour l'accueil et les rappels.
+    var extrait: String?
+
     /// Faux pour un livre ajoute a partir d'un fichier texte : il n'a ni
     /// pages ni PDF, et tout ce qui les montre s'efface.
     var aDesPages: Bool { nombrePages > 0 }

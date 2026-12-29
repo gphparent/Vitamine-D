@@ -39,6 +39,8 @@ final class Seance {
     let dictee = Dictee()
 
     private let magasin: Magasin
+    private let habitudes: Habitudes
+    private var dernierBattement = Date()
     private let lecteur = AVPlayer()
     private var observateur: Any?
     private var finDePiste: NSObjectProtocol?
@@ -50,9 +52,10 @@ final class Seance {
     private var reperageEnCours = false
     private var dernierReperage = -1000.0
 
-    init(livre: Livre, stocke: TexteStocke, magasin: Magasin) {
+    init(livre: Livre, stocke: TexteStocke, magasin: Magasin, habitudes: Habitudes) {
         self.livre = livre
         self.magasin = magasin
+        self.habitudes = habitudes
         let texte = TexteLivre(pages: stocke.pages.map { $0 ?? "" })
         self.texte = texte
         self.natives = stocke.natives
@@ -61,6 +64,8 @@ final class Seance {
         self.passages = TexteLivre.passages(phrases)
         self.position = min(livre.position, texte.longueur)
         self.livre.indice = min(livre.indice, max(0, nombreDePistes - 1))
+        // Un livre deja entame ne fete pas apres coup les quarts deja passes.
+        if self.livre.palier == nil { self.livre.palier = min(4, Int(avancement * 4)) }
 
         observateur = lecteur.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main
@@ -193,15 +198,21 @@ final class Seance {
             return
         }
         enAttente = false
+        dernierBattement = Date()
         lecteur.playImmediately(atRate: livre.vitesse)
         annoncer()
     }
 
     func pause() {
         lecteur.pause()
+        let ecoutait = enLecture
+        if ecoutait { livre.ecoute = Date() }
         enLecture = false
         enAttente = false
         sauver()
+        if ecoutait { habitudes.retenir(titre: livre.titre, extrait: livre.extrait ?? "") }
+        habitudes.sauver()
+        habitudes.planifier()
         annoncer()
     }
 
@@ -213,6 +224,13 @@ final class Seance {
         livre.temps = secondes
         position = positionCalculee()
         battements += 1
+        // Le temps d'ecoute se compte a l'horloge, pas au compteur du fichier :
+        // vingt minutes a vitesse double restent vingt minutes.
+        let maintenant = Date()
+        let ecoule = maintenant.timeIntervalSince(dernierBattement)
+        dernierBattement = maintenant
+        if ecoule > 0, ecoule < 3 { habitudes.ecouter(ecoule) }
+        feterLePalier()
         if battements % 20 == 0 { sauver(); annoncer() }
         if livre.mode == .enregistrement, brouillon == nil,
            abs(livre.tempsGlobal - dernierReperage) >= 90 {
@@ -295,8 +313,47 @@ final class Seance {
         sauver()
     }
 
+    /// Temps d'ecoute qu'il reste, a la vitesse choisie.
+    var reste: Double {
+        let vitesse = Double(max(0.5, livre.vitesse))
+        switch livre.mode {
+        case .enregistrement:
+            return max(0, livre.dureeTotale - livre.tempsGlobal) / vitesse
+        case .narration:
+            // Debit mesure sur les passages deja mis en voix ; a defaut, celui
+            // d'une lecture posee (environ quinze caracteres par seconde).
+            var caracteres = 0, secondes = 0.0
+            for (indice, duree) in livre.durees where duree > 0 && passages.indices.contains(indice) {
+                caracteres += passages[indice].count
+                secondes += duree
+            }
+            let debit = secondes > 30 ? Double(caracteres) / secondes : 15
+            return Double(max(0, texte.longueur - position)) / debit / vitesse
+        }
+    }
+
+    private var avancement: Double {
+        livre.mode == .narration
+            ? (texte.longueur > 0 ? Double(position) / Double(texte.longueur) : 0)
+            : livre.avancement
+    }
+
+    private func feterLePalier() {
+        guard let palier = Journal.palier(avant: livre.palier ?? 0, avancement: avancement) else { return }
+        livre.palier = palier
+        let titres = [1: "Un quart du livre", 2: "La moitié du livre", 3: "Les trois quarts", 4: "Livre terminé"]
+        let notes = livre.notes.count
+        habitudes.feter(Fete(
+            symbole: palier == 4 ? "checkmark.seal.fill" : "flag.fill",
+            titre: titres[palier] ?? "",
+            detail: notes > 0 ? "\(notes) note\(notes > 1 ? "s" : "") en marge jusqu'ici." : livre.titre))
+    }
+
     func sauver() {
         livre.position = position
+        if let phrase = phraseCourante {
+            livre.extrait = String(texte.lisible(phrase).prefix(160))
+        }
         magasin.enregistrer(livre)
     }
 
@@ -503,6 +560,7 @@ final class Seance {
                         enregistrement: taille > 2000 ? brouillon.fichier : nil)
         livre.notes.append(note)
         sauver()
+        habitudes.noter()
         self.brouillon = nil
 
         if livre.mode == .enregistrement {
