@@ -22,6 +22,9 @@ enum Preparation {
         /// Ignore la couche de texte du PDF et relit tout par OCR : pour les
         /// numerisations dont le texte incruste est truffe de fautes.
         var toutRelire = false
+        /// Import groupe : la langue d'un fichier texte est devinee d'apres
+        /// son contenu, `langue` ne servant que de repli.
+        var devinerLangue = false
     }
 
     /// Copie les fichiers dans l'appli et extrait ce qui peut l'etre sur-le-champ.
@@ -37,6 +40,9 @@ enum Preparation {
             try await copierAudios(demande.audios, dans: &livre)
             if !estUnPDF {
                 let texte = try lireFichierTexte(demande.document)
+                if demande.devinerLangue, let devinee = Appariement.langue(de: texte) {
+                    livre.langue = Appariement.region(devinee, defaut: demande.langue)
+                }
                 livre.longueurTexte = TexteLivre(pages: [texte]).longueur
                 livre.pret = true
                 Magasin.ecrireTexte(TexteStocke(pages: [texte], natives: [false]), livre.id)
