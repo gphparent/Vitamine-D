@@ -475,3 +475,83 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(Journal.self, from: JSONEncoder().encode(j)), j)
     }
 }
+
+final class PlanTests: XCTestCase {
+
+    private let texte = TexteLivre(pages: [
+        "LIVRE II\n\nExposé bref de la doctrine\n\nLa foi tient en peu de mots. Elle se reçoit au baptême.\n\n"
+            + "I. Les hérétiques nient l'unité\n\nLeurs arguments\n\nIls disent ceci. Ils disent cela.\n\n"
+            + "II. Réponse\n\nVoici la réponse.",
+    ])
+
+    func testLesTitresDUnFichierTexteSontReperes() {
+        let plan = Plan.reperer(texte, souple: true)
+        XCTAssertEqual(plan.map(\.titre), [
+            "LIVRE II", "Exposé bref de la doctrine", "I. Les hérétiques nient l'unité",
+            "Leurs arguments", "II. Réponse",
+        ])
+        XCTAssertEqual(plan.map(\.niveau), [1, 2, 1, 2, 1])
+        // Chaque titre commence une phrase : c'est la qu'on reprend la lecture.
+        let debuts = Set(texte.phrases().map(\.lowerBound))
+        XCTAssertTrue(plan.allSatisfy { debuts.contains($0.debut) })
+        XCTAssertEqual(texte.extrait(plan[2].debut..<plan[2].fin), "I. Les hérétiques nient l'unité")
+        // Une partie englobe ses intertitres ; un intertitre s'arrete au titre suivant.
+        XCTAssertEqual(Plan.fin(plan, 0, longueur: texte.longueur), plan[2].debut)
+        XCTAssertEqual(Plan.fin(plan, 2, longueur: texte.longueur), plan[4].debut)
+        XCTAssertEqual(Plan.fin(plan, 3, longueur: texte.longueur), plan[4].debut)
+        XCTAssertEqual(Plan.fin(plan, 4, longueur: texte.longueur), texte.longueur)
+    }
+
+    func testUnPDFNeRetientQueCeQuiSAnnonce() {
+        // Les lignes d'un PDF sont coupees au hasard : une ligne courte n'y
+        // prouve rien, et le titre courant revient a chaque page.
+        let pdf = TexteLivre(pages: [
+            "SAINT HILAIRE\nChapitre 3\nUne ligne coupée au hasard par la mise en\npage du livre.",
+            "SAINT HILAIRE\nLa suite du texte, sans titre\nici.",
+            "SAINT HILAIRE\nConclusion\nFin.",
+        ])
+        XCTAssertEqual(Plan.reperer(pdf, souple: false).map(\.titre), ["Chapitre 3", "Conclusion"])
+    }
+
+    func testLeSommaireMeleReperesEtCorrections() {
+        let reperes = Plan.reperer(texte, souple: true)
+        let ici = reperes[3].debut + 20
+        let pose = Chapitre(titre: "Mon repère", niveau: 1, debut: ici, fin: ici, manuel: true)
+        let plan = Plan.fusionner(reperes, manuels: [pose], ecartes: [reperes[1].debut])
+        XCTAssertEqual(plan.map(\.titre), [
+            "LIVRE II", "I. Les hérétiques nient l'unité", "Leurs arguments", "Mon repère", "II. Réponse",
+        ])
+        XCTAssertNil(Plan.courant(Array(plan.dropFirst()), a: 0))
+        XCTAssertEqual(Plan.courant(plan, a: plan[2].debut + 3), 2)
+        XCTAssertEqual(Plan.courant(plan, a: texte.longueur), 4)
+    }
+
+    func testLesNotesSExportentSousLeurTitre() {
+        let texte = TexteLivre(pages: ["Première partie\n\nUne phrase ici.\n\nSeconde partie\n\nUne autre phrase."])
+        let phrases = texte.phrases()
+        var livre = Livre(titre: "Essai", mode: .narration)
+        livre.notes = [
+            Note(texte: "B", debut: phrases[3].lowerBound, fin: phrases[3].upperBound),
+            Note(texte: "A", debut: phrases[1].lowerBound, fin: phrases[1].upperBound),
+        ]
+        let md = ExportMarkdown.texte(livre: livre, texte: texte)
+        XCTAssertTrue(md.contains("## Première partie\n\n> Une phrase ici.\n\nA\n"))
+        XCTAssertTrue(md.contains("## Seconde partie\n\n> Une autre phrase.\n\nB\n"))
+    }
+
+    func testLePlanDEcheance() {
+        var calendrier = Calendar(identifier: .gregorian)
+        calendrier.timeZone = TimeZone(identifier: "UTC")!
+        let jour = calendrier.date(from: DateComponents(year: 2027, month: 1, day: 5, hour: 15))!
+        var journal = Journal()
+        XCTAssertNil(journal.plan(reste: 3600, au: jour, calendrier))
+        // Cinq heures a ecouter en dix jours : trente minutes par jour.
+        journal.echeance = calendrier.date(byAdding: .day, value: 10, to: jour)
+        XCTAssertEqual(journal.plan(reste: 5 * 3600, au: jour, calendrier)?.jours, 10)
+        XCTAssertEqual(journal.plan(reste: 5 * 3600, au: jour, calendrier)?.minutes, 30)
+        // Le jour meme, ou une fois l'echeance passee, il reste aujourd'hui.
+        journal.echeance = jour
+        XCTAssertEqual(journal.plan(reste: 1800, au: jour, calendrier)?.jours, 1)
+        XCTAssertEqual(journal.plan(reste: 1800, au: jour, calendrier)?.minutes, 30)
+    }
+}

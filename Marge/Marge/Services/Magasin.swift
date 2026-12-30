@@ -59,6 +59,19 @@ final class Magasin {
 
     func livre(_ id: UUID) -> Livre? { livres.first { $0.id == id } }
 
+    /// Le livre a reprendre : le dernier ecoute, sinon le dernier ajoute.
+    var aReprendre: Livre? {
+        let prets = livres.filter { $0.pret && $0.avancement < 0.999 }
+        return prets.max { ($0.ecoute ?? .distantPast) < ($1.ecoute ?? .distantPast) }
+    }
+
+    /// Temps d'ecoute qu'il reste dans tous les livres entames ou a venir,
+    /// hormis ceux sortis du plan.
+    var resteAEcouter: Double {
+        livres.filter { $0.pret && $0.horsPlan != true && $0.avancement < 0.999 }
+            .reduce(0) { $0 + $1.resteEstime }
+    }
+
     nonisolated static func lireTexte(_ id: UUID) -> TexteStocke? {
         guard let donnees = try? Data(contentsOf: dossier(id).appendingPathComponent("texte.json")) else { return nil }
         return try? JSONDecoder().decode(TexteStocke.self, from: donnees)

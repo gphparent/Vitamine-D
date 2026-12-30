@@ -17,31 +17,63 @@ struct NotesVue: View {
             }
         } else {
             List {
-                ForEach(notes) { note in
-                    Button { ouvrir(note) } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if let entete = entete(note) {
-                                Text(entete)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text("« \(seance.texte.lisible(note.plage)) »")
-                                .font(.callout)
-                                .italic()
-                                .foregroundStyle(.secondary)
-                                .lineLimit(3)
-                            Text(note.texte)
-                                .foregroundStyle(.primary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .swipeActions {
-                        Button("Supprimer", role: .destructive) { seance.supprimer(note) }
+                // Rangees sous le titre ou elles ont ete prises : c'est par la
+                // qu'on les retrouve, bien plus que par leur ordre.
+                ForEach(groupes(notes), id: \.cle) { groupe in
+                    if let titre = groupe.titre {
+                        Section(titre) { ForEach(groupe.notes) { rangee($0) } }
+                    } else {
+                        ForEach(groupe.notes) { rangee($0) }
                     }
                 }
             }
             .listStyle(.plain)
         }
+    }
+
+    private func rangee(_ note: Note) -> some View {
+        Button { ouvrir(note) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let entete = entete(note) {
+                    Text(entete)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+                Text("« \(seance.texte.lisible(note.plage)) »")
+                    .font(.callout)
+                    .italic()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                Text(note.texte)
+                    .foregroundStyle(.primary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .swipeActions {
+            Button("Supprimer", role: .destructive) { seance.supprimer(note) }
+        }
+    }
+
+    private struct Groupe {
+        /// Position du titre, ou -1 pour les notes prises avant le premier.
+        let cle: Int
+        let titre: String?
+        var notes: [Note]
+    }
+
+    /// Les notes, deja dans l'ordre du texte, regroupees par titre.
+    private func groupes(_ notes: [Note]) -> [Groupe] {
+        var resultat: [Groupe] = []
+        for note in notes {
+            let chapitre = Plan.courant(seance.chapitres, a: note.debut).map { seance.chapitres[$0] }
+            let cle = chapitre?.debut ?? -1
+            if resultat.last?.cle == cle {
+                resultat[resultat.count - 1].notes.append(note)
+            } else {
+                resultat.append(Groupe(cle: cle, titre: chapitre?.titre, notes: [note]))
+            }
+        }
+        return resultat
     }
 }
 

@@ -74,6 +74,14 @@ struct Livre: Codable, Identifiable, Equatable {
     /// La phrase ou l'on s'est arrete, pour l'accueil et les rappels.
     var extrait: String?
 
+    // Plan du livre — optionnels pour la meme raison.
+    /// Reperes poses a la main dans le texte.
+    var chapitres: [Chapitre]?
+    /// Titres reperes a tort et retires du sommaire, par position.
+    var titresEcartes: [Int]?
+    /// Vrai pour un livre qui ne compte pas dans le plan d'echeance.
+    var horsPlan: Bool?
+
     /// Faux pour un livre ajoute a partir d'un fichier texte : il n'a ni
     /// pages ni PDF, et tout ce qui les montre s'efface.
     var aDesPages: Bool { nombrePages > 0 }
@@ -94,6 +102,18 @@ struct Livre: Codable, Identifiable, Equatable {
     }
 
     var dureeTotale: Double { pistes.reduce(0) { $0 + $1.duree } }
+
+    /// Temps d'ecoute qu'il reste, estime sans ouvrir le livre : exact pour un
+    /// enregistrement, au debit d'une lecture posee pour une narration.
+    var resteEstime: Double {
+        let allure = Double(max(0.5, vitesse))
+        switch mode {
+        case .enregistrement:
+            return max(0, dureeTotale - tempsGlobal) / allure
+        case .narration:
+            return Double(max(0, longueurTexte - position)) / 15 / allure
+        }
+    }
 
     /// Convertit un temps global en (piste, temps dans la piste).
     func piste(a tempsGlobal: Double) -> (indice: Int, temps: Double) {
@@ -122,5 +142,11 @@ enum Duree {
         let s = Int(max(0, secondes).rounded())
         let h = s / 3600, m = (s % 3600) / 60, r = s % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
+    }
+
+    /// « 9 h 40 », « 35 min » : une duree a lire, pas a chronometrer.
+    static func ronde(_ secondes: Double) -> String {
+        let minutes = Int((max(0, secondes) / 60).rounded())
+        return minutes >= 60 ? String(format: "%d h %02d", minutes / 60, minutes % 60) : "\(minutes) min"
     }
 }

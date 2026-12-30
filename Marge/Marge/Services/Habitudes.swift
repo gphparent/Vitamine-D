@@ -78,6 +78,16 @@ final class Habitudes {
         planifier()
     }
 
+    func regler(echeance: Date?) {
+        journal.echeance = echeance
+        sauver()
+    }
+
+    /// Le plan d'echeance pour ce qu'il reste a ecouter.
+    func plan(reste secondes: Double) -> (jours: Int, minutes: Int)? {
+        journal.plan(reste: secondes, au: Date(), calendrier)
+    }
+
     /// Appele par le lecteur, deux fois par seconde pendant l'ecoute.
     func ecouter(_ secondes: Double) {
         let franchi = journal.ecouter(secondes, le: Date(), calendrier)

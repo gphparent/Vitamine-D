@@ -34,12 +34,20 @@ final class Seance {
     private(set) var position = 0
     private(set) var enGeneration: Set<Int> = []
     private(set) var toutGenerer = false
+    /// Le sommaire : titres reperes dans le texte et reperes poses a la main.
+    private(set) var chapitres: [Chapitre] = []
+    /// Compte les deplacements voulus (sommaire, note) : le texte s'y recale.
+    private(set) var sauts = 0
+    /// Minuterie : la lecture s'arrete a cette heure, ou a cet endroit du texte.
+    private(set) var arretLe: Date?
+    private(set) var arretAuTexte: Int?
     var erreur: String?
     var brouillon: Brouillon?
     let dictee = Dictee()
 
     private let magasin: Magasin
     private let habitudes: Habitudes
+    private let titresReperes: [Chapitre]
     private var dernierBattement = Date()
     private let lecteur = AVPlayer()
     private var observateur: Any?
@@ -62,6 +70,9 @@ final class Seance {
         let phrases = texte.phrases()
         self.phrases = phrases
         self.passages = TexteLivre.passages(phrases)
+        self.titresReperes = Plan.reperer(texte, souple: !livre.aDesPages)
+        self.chapitres = Plan.fusionner(titresReperes, manuels: livre.chapitres ?? [],
+                                        ecartes: livre.titresEcartes ?? [])
         self.position = min(livre.position, texte.longueur)
         self.livre.indice = min(livre.indice, max(0, nombreDePistes - 1))
         // Un livre deja entame ne fete pas apres coup les quarts deja passes.
@@ -106,7 +117,8 @@ final class Seance {
         lecteur.replaceCurrentItem(with: nil)
         let centre = MPRemoteCommandCenter.shared()
         for commande in [centre.playCommand, centre.pauseCommand, centre.togglePlayPauseCommand,
-                         centre.skipForwardCommand, centre.skipBackwardCommand] {
+                         centre.skipForwardCommand, centre.skipBackwardCommand,
+                         centre.nextTrackCommand, centre.previousTrackCommand] {
             commande.removeTarget(nil)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -188,6 +200,11 @@ final class Seance {
     func jouer() {
         guard nombreDePistes > 0 else { return }
         erreur = nil
+        // Une minuterie deja echue pendant une pause ne coupe pas la reprise.
+        if minuterieEchue(Date()) {
+            arretLe = nil
+            arretAuTexte = nil
+        }
         Son.sessionDeLecture()
         prevoir()
         enLecture = true
@@ -231,6 +248,12 @@ final class Seance {
         dernierBattement = maintenant
         if ecoule > 0, ecoule < 3 { habitudes.ecouter(ecoule) }
         feterLePalier()
+        if minuterieEchue(maintenant) {
+            arretLe = nil
+            arretAuTexte = nil
+            pause()
+            return
+        }
         if battements % 20 == 0 { sauver(); annoncer() }
         if livre.mode == .enregistrement, brouillon == nil,
            abs(livre.tempsGlobal - dernierReperage) >= 90 {
@@ -289,6 +312,7 @@ final class Seance {
 
     /// Reprend la lecture a cet endroit du texte.
     func aller(auTexte cible: Int) {
+        sauts += 1
         switch livre.mode {
         case .narration:
             let indice = TexteLivre.indice(dans: passages, de: cible)
@@ -320,16 +344,114 @@ final class Seance {
         case .enregistrement:
             return max(0, livre.dureeTotale - livre.tempsGlobal) / vitesse
         case .narration:
-            // Debit mesure sur les passages deja mis en voix ; a defaut, celui
-            // d'une lecture posee (environ quinze caracteres par seconde).
-            var caracteres = 0, secondes = 0.0
-            for (indice, duree) in livre.durees where duree > 0 && passages.indices.contains(indice) {
-                caracteres += passages[indice].count
-                secondes += duree
-            }
-            let debit = secondes > 30 ? Double(caracteres) / secondes : 15
             return Double(max(0, texte.longueur - position)) / debit / vitesse
         }
+    }
+
+    /// Caracteres lus par seconde : mesure sur les passages deja mis en voix ;
+    /// a defaut, le debit d'une lecture posee (environ quinze).
+    private var debit: Double {
+        var caracteres = 0, secondes = 0.0
+        for (indice, duree) in livre.durees where duree > 0 && passages.indices.contains(indice) {
+            caracteres += passages[indice].count
+            secondes += duree
+        }
+        return secondes > 30 ? Double(caracteres) / secondes : 15
+    }
+
+    // MARK: - Sommaire
+
+    /// Le titre sous lequel on se trouve.
+    var chapitreCourant: Int? { Plan.courant(chapitres, a: position) }
+
+    func fin(duChapitre indice: Int) -> Int {
+        Plan.fin(chapitres, indice, longueur: texte.longueur)
+    }
+
+    /// Temps d'ecoute d'un endroit du texte a un autre, a vitesse normale.
+    /// Pour un enregistrement, c'est une estimation tant que les reperes sont
+    /// rares.
+    func duree(de debut: Int, a fin: Int) -> Double {
+        switch livre.mode {
+        case .enregistrement:
+            return max(0, reperes.temps(a: fin) - reperes.temps(a: debut))
+        case .narration:
+            return Double(max(0, fin - debut)) / debit
+        }
+    }
+
+    func aller(auChapitre indice: Int) {
+        guard chapitres.indices.contains(indice) else { return }
+        aller(auTexte: chapitres[indice].debut)
+    }
+
+    /// Titre suivant (+1) ou precedent (-1). Reculer ramene d'abord au debut
+    /// du chapitre en cours, comme la touche « precedent » d'un lecteur.
+    func changerDeChapitre(_ pas: Int) {
+        guard !chapitres.isEmpty else { return }
+        let courant = chapitreCourant ?? -1
+        var cible = courant + 1
+        if pas < 0 {
+            let entame = courant >= 0 && position - chapitres[courant].debut > 400
+            cible = entame ? courant : courant - 1
+        }
+        if cible < 0 {
+            aller(auTexte: 0)
+        } else {
+            aller(auChapitre: cible)
+        }
+    }
+
+    private func refaireLeSommaire() {
+        chapitres = Plan.fusionner(titresReperes, manuels: livre.chapitres ?? [],
+                                   ecartes: livre.titresEcartes ?? [])
+    }
+
+    /// Pose un repere a la phrase qui contient cette position.
+    func ajouterChapitre(_ titre: String, a cible: Int) {
+        let net = titre.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !net.isEmpty, !phrases.isEmpty else { return }
+        let debut = phrases[TexteLivre.indice(dans: phrases, de: cible)].lowerBound
+        var manuels = (livre.chapitres ?? []).filter { $0.debut != debut }
+        manuels.append(Chapitre(titre: net, niveau: 1, debut: debut, fin: debut, manuel: true))
+        livre.chapitres = manuels
+        refaireLeSommaire()
+        sauver()
+    }
+
+    /// Retire un titre du sommaire : un repere pose a la main disparait, un
+    /// titre repere a tort est ecarte.
+    func retirer(_ chapitre: Chapitre) {
+        if chapitre.manuel {
+            livre.chapitres?.removeAll { $0.debut == chapitre.debut }
+        } else {
+            livre.titresEcartes = (livre.titresEcartes ?? []) + [chapitre.debut]
+        }
+        refaireLeSommaire()
+        sauver()
+    }
+
+    // MARK: - Minuterie
+
+    private func minuterieEchue(_ maintenant: Date) -> Bool {
+        if let arretLe, maintenant >= arretLe { return true }
+        if let arretAuTexte, position >= arretAuTexte { return true }
+        return false
+    }
+
+    /// Arrete la lecture dans tant de minutes ; `nil` annule.
+    func arreter(dans minutes: Int?) {
+        arretAuTexte = nil
+        arretLe = minutes.map { Date().addingTimeInterval(Double($0) * 60) }
+        if arretLe != nil, !enLecture { jouer() }
+    }
+
+    /// Arrete la lecture a la fin du chapitre en cours.
+    func arreterEnFinDeChapitre() {
+        guard let courant = chapitreCourant else { return }
+        arretLe = nil
+        arretAuTexte = fin(duChapitre: courant)
+        if !enLecture { jouer() }
     }
 
     private var avancement: Double {
@@ -383,12 +505,22 @@ final class Seance {
             Task { @MainActor in self?.sauter(30) }
             return .success
         }
+        // « Piste suivante » des ecouteurs et de l'auto : le titre suivant.
+        centre.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.changerDeChapitre(1) }
+            return .success
+        }
+        centre.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.changerDeChapitre(-1) }
+            return .success
+        }
     }
 
     private func annoncer() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: livre.titre,
-            MPMediaItemPropertyArtist: livre.aDesPages ? "Page \(pageCourante + 1) sur \(livre.nombrePages)" : "Marge",
+            MPMediaItemPropertyArtist: chapitreCourant.map { chapitres[$0].titre }
+                ?? (livre.aDesPages ? "Page \(pageCourante + 1) sur \(livre.nombrePages)" : "Marge"),
             MPMediaItemPropertyPlaybackDuration: dureeCourante,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: livre.temps,
             MPNowPlayingInfoPropertyPlaybackRate: enLecture && !enAttente ? Double(livre.vitesse) : 0,

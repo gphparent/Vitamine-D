@@ -29,12 +29,9 @@ struct BibliothequeView: View {
                     List {
                         Section {
                             TableauDeBord()
+                            CartePlan(reste: magasin.resteAEcouter)
                             if let dernier {
-                                CarteReprendre(livre: dernier) {
-                                    // Un seul geste : le livre s'ouvre et la voix reprend.
-                                    appli.ouvrir(dernier.id)?.jouer()
-                                    chemin = [dernier.id]
-                                }
+                                CarteReprendre(livre: dernier) { reprendre() }
                             }
                         }
                         if let retrouvee = CarteNote.duJour(parmi: magasin.livres) {
@@ -83,6 +80,10 @@ struct BibliothequeView: View {
                     aSupprimer = nil
                 }
             }
+            .onOpenURL { url in
+                // marge://reprendre, depuis la pastille de l'ecran d'accueil.
+                if url.scheme == "marge" { reprendre() }
+            }
             .onChange(of: phase) { _, nouvelle in
                 // A chaque retour dans l'appli, les rappels sont recalcules.
                 if nouvelle == .active { planifier() }
@@ -98,10 +99,11 @@ struct BibliothequeView: View {
         }
     }
 
-    /// Le livre a reprendre : le dernier ecoute, sinon le dernier ajoute.
-    private var dernier: Livre? {
-        let prets = magasin.livres.filter { $0.pret && $0.avancement < 0.999 }
-        return prets.max { ($0.ecoute ?? .distantPast) < ($1.ecoute ?? .distantPast) }
+    private var dernier: Livre? { magasin.aReprendre }
+
+    /// Un seul geste : le livre s'ouvre et la voix reprend.
+    private func reprendre() {
+        if let livre = appli.reprendre() { chemin = [livre.id] }
     }
 
     private func planifier() {

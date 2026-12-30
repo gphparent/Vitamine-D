@@ -45,6 +45,7 @@ private struct Lecture: View {
     @State private var montre: Range<Int>?
     @State private var ouverte: Note?
     @State private var regle = false
+    @State private var sommaire = false
     @State private var partage: Partage?
     @State private var echec: String?
 
@@ -76,7 +77,9 @@ private struct Lecture: View {
                 NotesVue(seance: seance, ouvrir: { ouverte = $0 })
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { BarreLecture(seance: seance) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            BarreLecture(seance: seance, sommaire: { sommaire = true })
+        }
         .overlay(alignment: .top) {
             if let fete = habitudes.fete {
                 BandeauFete(fete: fete)
@@ -89,7 +92,26 @@ private struct Lecture: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button { sommaire = true } label: { Image(systemName: "list.bullet.indent") }
+                    .accessibilityLabel("Sommaire")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Menu {
+                        Button("5 minutes") { seance.arreter(dans: 5) }
+                        Button("15 minutes") { seance.arreter(dans: 15) }
+                        Button("30 minutes") { seance.arreter(dans: 30) }
+                        if seance.chapitreCourant != nil {
+                            Button("À la fin de la section") { seance.arreterEnFinDeChapitre() }
+                        }
+                        if seance.arretLe != nil || seance.arretAuTexte != nil {
+                            Divider()
+                            Button("Annuler la minuterie", role: .destructive) { seance.arreter(dans: nil) }
+                        }
+                    } label: {
+                        Label("Écouter, puis s'arrêter", systemImage: "timer")
+                    }
+                    Divider()
                     if seance.livre.aDesPages {
                         Button { exporterPDF() } label: { Label("Exporter le PDF annoté", systemImage: "doc.richtext") }
                     }
@@ -115,6 +137,7 @@ private struct Lecture: View {
             }
         }
         .sheet(isPresented: $regle) { ReglagesLivreView(seance: seance) }
+        .sheet(isPresented: $sommaire) { SommaireVue(seance: seance) }
         .sheet(item: $partage) { FeuilleDePartage(url: $0.url) }
         .alert("Export impossible", isPresented: Binding(get: { echec != nil }, set: { if !$0 { echec = nil } })) {
             Button("OK", role: .cancel) {}
@@ -145,6 +168,7 @@ private struct Lecture: View {
 private struct BarreLecture: View {
 
     let seance: Seance
+    let sommaire: () -> Void
     @Environment(Habitudes.self) private var habitudes
     private static let vitesses: [Float] = [0.8, 1, 1.15, 1.25, 1.5, 1.75, 2]
 
@@ -170,8 +194,46 @@ private struct BarreLecture: View {
         .minimumScaleFactor(0.8)
     }
 
+    /// Le titre sous lequel on se trouve ; le toucher ouvre le sommaire.
+    @ViewBuilder
+    private var section: some View {
+        if let courant = seance.chapitreCourant {
+            Button(action: sommaire) {
+                HStack(spacing: 6) {
+                    Image(systemName: "list.bullet.indent")
+                    Text(seance.chapitres[courant].titre)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let minuterie {
+                        Label(minuterie, systemImage: "timer")
+                    } else {
+                        Text("\(courant + 1) sur \(seance.chapitres.count)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Sommaire. Section en cours : \(seance.chapitres[courant].titre)")
+        } else if let minuterie {
+            Label(minuterie, systemImage: "timer")
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+
+    /// « arrêt dans 4 min », ou « arrêt en fin de section ».
+    private var minuterie: String? {
+        if let arret = seance.arretLe {
+            return "arrêt dans \(max(1, Int((arret.timeIntervalSinceNow / 60).rounded(.up)))) min"
+        }
+        return seance.arretAuTexte != nil ? "arrêt en fin de section" : nil
+    }
+
     var body: some View {
         VStack(spacing: 8) {
+            section
             habitude
             ProgressView(value: min(1, max(0, avancement)))
             HStack {

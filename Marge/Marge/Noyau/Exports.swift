@@ -23,11 +23,23 @@ enum ExportMarkdown {
         let notes = livre.notes.sorted { ($0.debut, $0.date) < ($1.debut, $1.date) }
         if notes.isEmpty { lignes.append("*Aucune note pour l'instant.*") }
 
+        // Les notes se rangent sous les titres du livre ; les pages, s'il y en
+        // a, descendent alors d'un cran.
+        let chapitres = Plan.fusionner(Plan.reperer(texte, souple: !livre.aDesPages),
+                                       manuels: livre.chapitres ?? [], ecartes: livre.titresEcartes ?? [])
+        let rangPage = chapitres.isEmpty ? "##" : "###"
         var pageCourante = -1
+        var chapitreCourant: Int?
         for note in notes {
+            let chapitre = Plan.courant(chapitres, a: note.debut)
+            if let chapitre, chapitre != chapitreCourant {
+                lignes += ["## \(chapitres[chapitre].titre)", ""]
+                chapitreCourant = chapitre
+                pageCourante = -1
+            }
             let page = texte.page(de: note.debut) + 1
             if livre.aDesPages, page != pageCourante {
-                lignes += ["## Page \(page)", ""]
+                lignes += ["\(rangPage) Page \(page)", ""]
                 pageCourante = page
             }
             let citation = texte.lisible(note.plage)

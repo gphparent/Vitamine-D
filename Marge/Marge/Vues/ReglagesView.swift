@@ -25,6 +25,17 @@ struct ReglagesView: View {
                             value: Binding(get: { habitudes.journal.objectifMinutes },
                                            set: { habitudes.regler(objectif: $0) }),
                             in: 5...180, step: 5)
+                    Toggle("Tout finir pour une date", isOn: Binding(
+                        get: { habitudes.journal.echeance != nil },
+                        set: { actif in
+                            habitudes.regler(echeance: actif
+                                ? Calendar.current.date(byAdding: .day, value: 14, to: Date()) : nil)
+                        }))
+                    if let echeance = habitudes.journal.echeance {
+                        DatePicker("Échéance", selection: Binding(
+                            get: { echeance }, set: { habitudes.regler(echeance: $0) }),
+                                   displayedComponents: .date)
+                    }
                     Toggle("Rappel quotidien", isOn: $rappel)
                     if rappel {
                         DatePicker("Heure du rappel", selection: Binding(
@@ -40,7 +51,7 @@ struct ReglagesView: View {
                 } header: {
                     Text("Habitude")
                 } footer: {
-                    Text("Un objectif assez petit pour être tenu même les mauvais jours vaut mieux qu'un grand. Le rappel ne sonne que si l'objectif du jour n'est pas atteint, cite la phrase où tu t'es arrêté, et se tait après trois jours sans nouvelles. Un jour manqué par semaine ne casse pas la série.")
+                    Text("Un objectif assez petit pour être tenu même les mauvais jours vaut mieux qu'un grand. Le rappel ne sonne que si l'objectif du jour n'est pas atteint, cite la phrase où tu t'es arrêté, et se tait après trois jours sans nouvelles. Un jour manqué par semaine ne casse pas la série. Avec une échéance, la bibliothèque dit combien de minutes par jour il faut pour finir tous les livres à temps.")
                 }
 
                 Section {
@@ -151,6 +162,9 @@ struct ReglagesLivreView: View {
                     if seance.livre.aDesPages {
                         LabeledContent("Pages", value: "\(seance.livre.nombrePages)")
                     }
+                    Toggle("Compter dans le plan d'échéance", isOn: Binding(
+                        get: { seance.livre.horsPlan != true },
+                        set: { compte in seance.modifier { $0.horsPlan = compte ? nil : true } }))
                 }
 
                 if seance.livre.mode == .narration {

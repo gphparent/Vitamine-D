@@ -8,6 +8,9 @@ struct TexteVue: View {
     let ouvrir: (Note) -> Void
     @State private var suit = true
     @State private var touche: Int?
+    /// Le passage ou l'on pose un repere, et le titre qu'on lui donne.
+    @State private var aNommer: Int?
+    @State private var nom = ""
 
     var body: some View {
         let courant = seance.passageCourant
@@ -20,6 +23,7 @@ struct TexteVue: View {
                             texte: seance.texte,
                             phrases: phrases(du: passage),
                             page: page(indice),
+                            titres: seance.chapitres.filter { passage.contains($0.debut) },
                             courante: indice == courant ? seance.phraseCourante : nil,
                             notes: seance.notes(du: passage),
                             toucher: { touche = indice },
@@ -48,6 +52,11 @@ struct TexteVue: View {
             .onChange(of: courant) { _, nouveau in
                 if suit { withAnimation { defilement.scrollTo(nouveau, anchor: .top) } }
             }
+            .onChange(of: seance.sauts) { _, _ in
+                // On vient de choisir un endroit (sommaire, note) : le texte y va.
+                suit = true
+                defilement.scrollTo(seance.passageCourant, anchor: .top)
+            }
         }
         .confirmationDialog("Ce passage", isPresented: Binding(get: { touche != nil }, set: { if !$0 { touche = nil } })) {
             if let touche, seance.passages.indices.contains(touche) {
@@ -62,7 +71,23 @@ struct TexteVue: View {
                         seance.recaler(sur: passage.lowerBound + passage.count / 2)
                     }
                 }
+                Button("Commencer une section ici") {
+                    nom = ""
+                    aNommer = touche
+                }
             }
+        }
+        .alert("Nouvelle section", isPresented: Binding(get: { aNommer != nil }, set: { if !$0 { aNommer = nil } })) {
+            TextField("Titre", text: $nom)
+            Button("Ajouter") {
+                if let aNommer, seance.passages.indices.contains(aNommer) {
+                    seance.ajouterChapitre(nom, a: seance.passages[aNommer].lowerBound)
+                }
+                aNommer = nil
+            }
+            Button("Annuler", role: .cancel) { aNommer = nil }
+        } message: {
+            Text("Elle paraîtra dans le sommaire et en tête de ce passage.")
         }
     }
 
@@ -90,13 +115,16 @@ private struct Passage: View, Equatable {
     let texte: TexteLivre
     let phrases: [Range<Int>]
     let page: Int?
+    /// Les titres qui tombent dans ce passage.
+    let titres: [Chapitre]
     let courante: Range<Int>?
     let notes: [Note]
     let toucher: () -> Void
     let ouvrir: (Note) -> Void
 
     nonisolated static func == (a: Passage, b: Passage) -> Bool {
-        a.phrases == b.phrases && a.page == b.page && a.courante == b.courante && a.notes == b.notes
+        a.phrases == b.phrases && a.page == b.page && a.titres == b.titres
+            && a.courante == b.courante && a.notes == b.notes
     }
 
     var body: some View {
@@ -134,8 +162,30 @@ private struct Passage: View, Equatable {
 
     private var contenu: AttributedString {
         var resultat = AttributedString()
+        var dansUnTitre = false
         for phrase in phrases {
-            var morceau = AttributedString(texte.lisible(phrase) + " ")
+            // Un repere pose a la main n'est pas dans le texte : on l'ecrit
+            // au-dessus de la phrase qu'il introduit.
+            if let pose = titres.first(where: { $0.manuel && $0.debut == phrase.lowerBound }) {
+                var etiquette = AttributedString((resultat.characters.isEmpty ? "" : "\n\n") + pose.titre + "\n")
+                etiquette.swiftUI.font = Font.title3.weight(.semibold)
+                resultat += etiquette
+                dansUnTitre = false
+            }
+            let lisible = texte.lisible(phrase)
+            let titre = titres.first { !$0.manuel && $0.debut <= phrase.lowerBound && phrase.lowerBound < $0.fin }
+            var morceau: AttributedString
+            if let titre {
+                // Le titre se detache du texte courant, sur sa propre ligne.
+                let avant = dansUnTitre ? " " : (resultat.characters.isEmpty ? "" : "\n\n")
+                morceau = AttributedString(avant + lisible)
+                morceau.swiftUI.font = titre.niveau == 1 ? Font.title3.weight(.semibold) : Font.headline
+                dansUnTitre = true
+            } else {
+                if dansUnTitre { resultat += AttributedString("\n") }
+                dansUnTitre = false
+                morceau = AttributedString(lisible + " ")
+            }
             if phrase == courante {
                 morceau.swiftUI.backgroundColor = Color.yellow.opacity(0.35)
             }

@@ -85,6 +85,47 @@ struct TableauDeBord: View {
     }
 }
 
+/// Le plan d'echeance : ce qu'il reste a ecouter, en combien de jours, et ce
+/// que cela demande chaque jour. Un chiffre qui vient du travail a rendre
+/// porte mieux qu'un objectif choisi au hasard.
+struct CartePlan: View {
+
+    let reste: Double
+    @Environment(Habitudes.self) private var habitudes
+
+    var body: some View {
+        if let echeance = habitudes.journal.echeance, let plan = habitudes.plan(reste: reste) {
+            let objectif = habitudes.journal.objectifMinutes
+            // L'objectif se regle par pas de cinq minutes.
+            let conseille = min(180, max(5, (plan.minutes + 4) / 5 * 5))
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Échéance le \(echeance.formatted(.dateTime.day().month(.wide)))", systemImage: "calendar")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                if reste < 60 {
+                    Text("Tout est écouté.")
+                } else {
+                    Text("\(Duree.ronde(reste)) à écouter en \(plan.jours) jour\(plan.jours > 1 ? "s" : ""), soit \(plan.minutes) min par jour.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    if plan.minutes > objectif {
+                        Text("Ton objectif de \(objectif) min ne suffit pas.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        Button("Passer l'objectif à \(conseille) min") { habitudes.regler(objectif: conseille) }
+                            .buttonStyle(.borderless)
+                            .font(.callout)
+                    } else {
+                        Text("Ton objectif de \(objectif) min y suffit.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+}
+
 /// Reprendre d'un seul geste, la ou l'on s'est arrete.
 struct CarteReprendre: View {
 

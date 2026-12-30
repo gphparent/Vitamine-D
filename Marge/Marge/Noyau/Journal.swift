@@ -13,6 +13,8 @@ struct Journal: Codable, Equatable {
     /// Par jour, sous la forme « 2026-12-29 ».
     var jours: [String: Jour] = [:]
     var objectifMinutes = 20
+    /// La date pour laquelle tout doit etre ecoute (un travail a remettre).
+    var echeance: Date?
 
     var objectif: Double { Double(max(1, objectifMinutes)) * 60 }
 
@@ -103,6 +105,17 @@ struct Journal: Codable, Equatable {
     }
 
     var total: Double { jours.values.reduce(0) { $0 + $1.secondes } }
+
+    /// Ce qu'il faut ecouter chaque jour pour finir avant l'echeance : les
+    /// jours qui restent (aujourd'hui compris, le jour de l'echeance exclu)
+    /// et les minutes par jour. Rien sans echeance.
+    func plan(reste secondes: Double, au date: Date, _ calendrier: Calendar) -> (jours: Int, minutes: Int)? {
+        guard let echeance else { return nil }
+        let ecart = calendrier.dateComponents(
+            [.day], from: calendrier.startOfDay(for: date), to: calendrier.startOfDay(for: echeance)).day ?? 0
+        let jours = max(1, ecart)
+        return (jours, Int((max(0, secondes) / 60 / Double(jours)).rounded(.up)))
+    }
 
     /// Le quart du livre que l'on vient de franchir (1 a 4), ou rien.
     static func palier(avant: Int, avancement: Double) -> Int? {

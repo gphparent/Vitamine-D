@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct MargeApp: App {
 
-    @State private var appli = Appli()
+    @State private var appli = Appli.partagee
 
     init() {
         Son.sessionDeLecture()
@@ -24,9 +24,23 @@ struct MargeApp: App {
 @Observable
 final class Appli {
 
+    /// Une seule pour l'appli : l'ecran et les raccourcis (Siri, pastille)
+    /// pilotent la meme lecture.
+    static let partagee = Appli()
+
     let magasin = Magasin()
     let habitudes = Habitudes()
     private(set) var seance: Seance?
+
+    /// Rouvre le livre a reprendre et relance la voix. Rend ce livre, ou rien
+    /// s'il n'y en a pas.
+    @discardableResult
+    func reprendre() -> Livre? {
+        if magasin.livres.isEmpty { magasin.charger() }
+        guard let livre = magasin.aReprendre, let seance = ouvrir(livre.id) else { return nil }
+        if !seance.enLecture { seance.jouer() }
+        return livre
+    }
 
     /// Ouvre un livre, ou rend la seance en cours si c'est deja le bon : le
     /// son continue quand on passe par la bibliotheque.

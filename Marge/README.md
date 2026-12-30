@@ -12,6 +12,15 @@ Application iPhone pour écouter un livre à partir de son PDF et **dicter des n
 4. **Les notes.** Le bouton crayon ouvre une note à taper au clavier, sans micro ni enregistrement. Le bouton micro met le livre en pause et ouvre la dictée. La note est transcrite, la voix d'origine est gardée avec elle, et la lecture reprend. On peut ensuite la corriger, la décaler d'une phrase, la réécouter ou la retrouver dans le PDF.
 5. **Les exports.** Un **PDF annoté** (passage surligné, note en commentaire, lisible dans tout lecteur PDF) et un fichier **Markdown** (page, citation, note) prêt pour Obsidian.
 
+## S'y retrouver
+
+Un texte continu se perd vite, surtout quand on veut y revenir.
+
+- **Le sommaire.** Marge repère les titres du texte — « Chapitre 3 », « II. Réponse », une ligne courte isolée dans un fichier texte — et en fait un sommaire : ce qui est écouté, où l'on en est, la durée de chaque section et le nombre de notes qu'elle porte. Toucher un titre y reprend la lecture. Dans un PDF, dont les lignes sont coupées au hasard, seuls les titres qui s'annoncent clairement sont retenus.
+- **Ses propres repères.** Là où le texte n'a pas de titre, toucher un passage puis « Commencer une section ici ». Un titre repéré à tort se retire en le glissant vers la gauche.
+- **Dans le texte**, les titres se détachent ; dans la barre de lecture, la section en cours est toujours affichée ; les touches « piste suivante / précédente » des écouteurs et de l'auto passent d'une section à l'autre.
+- **Les notes** sont rangées sous le titre où elles ont été prises, à l'écran comme dans l'export Markdown.
+
 ## L'habitude
 
 L'appli est bâtie pour qu'on y revienne chaque jour — vers l'écoute et les notes, pas vers l'écran.
@@ -22,6 +31,9 @@ L'appli est bâtie pour qu'on y revienne chaque jour — vers l'écoute et les n
 - **Une note retrouvée** chaque jour, tirée parmi toutes les anciennes.
 - **Des jalons** : objectif du jour atteint, quart, moitié, trois quarts et fin du livre.
 - **La date de fin** du livre au rythme des sept derniers jours.
+- **Commencer sans ouvrir l'appli** : « Reprendre ma lecture » est offert à Siri et à Raccourcis. Une automatisation (« quand mes écouteurs se connectent », « quand l'auto démarre ») relance alors la voix toute seule. Une **pastille** pour l'écran d'accueil et l'écran verrouillé fait la même chose d'un toucher ; elle ne montre pas l'avancement, faute de pouvoir lire les données de l'appli.
+- **Écouter, puis s'arrêter** : cinq, quinze ou trente minutes, ou jusqu'à la fin de la section. S'engager pour cinq minutes coûte peu, et on continue souvent.
+- **Une échéance** : avec une date de remise, la bibliothèque dit combien il reste à écouter dans tous les livres et ce que cela demande par jour. Un livre peut être sorti de ce calcul dans ses réglages.
 - **Un rappel** facultatif, à l'heure choisie, seulement si l'objectif n'est pas atteint. Il cite la phrase où l'on s'est arrêté, puis la série en jeu, puis une ancienne note — et se tait après trois jours.
 
 ## Deux sources de son
