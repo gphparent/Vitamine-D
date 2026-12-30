@@ -6,14 +6,34 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		8000AA0000000000000001 /* Pastille.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3002AA0000000000000001 /* Pastille.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5003AA0000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				8000AA0000000000000001 /* Pastille.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		3000AA0000000000000001 /* Marge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Marge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3001AA0000000000000001 /* MargeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MargeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3002AA0000000000000001 /* Pastille.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Pastille.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		2100AA0000000000000001 /* Marge */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Marge; sourceTree = "<group>"; };
 		2101AA0000000000000001 /* MargeTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = MargeTests; sourceTree = "<group>"; };
+		2102AA0000000000000001 /* Pastille */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Pastille; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -31,6 +51,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5021AA0000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -39,6 +66,7 @@
 			children = (
 				2100AA0000000000000001 /* Marge */,
 				2101AA0000000000000001 /* MargeTests */,
+				2102AA0000000000000001 /* Pastille */,
 				2001AA0000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -48,6 +76,7 @@
 			children = (
 				3000AA0000000000000001 /* Marge.app */,
 				3001AA0000000000000001 /* MargeTests.xctest */,
+				3002AA0000000000000001 /* Pastille.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -62,10 +91,12 @@
 				5000AA0000000000000001 /* Sources */,
 				5001AA0000000000000001 /* Frameworks */,
 				5002AA0000000000000001 /* Resources */,
+				5003AA0000000000000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				7002AA0000000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				2100AA0000000000000001 /* Marge */,
@@ -100,6 +131,28 @@
 			productReference = 3001AA0000000000000001 /* MargeTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		4002AA0000000000000001 /* Pastille */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6030AA0000000000000001 /* Build configuration list for PBXNativeTarget "Pastille" */;
+			buildPhases = (
+				5020AA0000000000000001 /* Sources */,
+				5021AA0000000000000001 /* Frameworks */,
+				5022AA0000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				2102AA0000000000000001 /* Pastille */,
+			);
+			name = Pastille;
+			packageProductDependencies = (
+			);
+			productName = Pastille;
+			productReference = 3002AA0000000000000001 /* Pastille.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -116,6 +169,9 @@
 					4001AA0000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = 4000AA0000000000000001;
+					};
+					4002AA0000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
 					};
 				};
 			};
@@ -136,6 +192,7 @@
 			targets = (
 				4000AA0000000000000001 /* Marge */,
 				4001AA0000000000000001 /* MargeTests */,
+				4002AA0000000000000001 /* Pastille */,
 			);
 		};
 /* End PBXProject section */
@@ -149,6 +206,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		5012AA0000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5022AA0000000000000001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -172,6 +236,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5020AA0000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -179,6 +250,11 @@
 			isa = PBXTargetDependency;
 			target = 4000AA0000000000000001 /* Marge */;
 			targetProxy = 7001AA0000000000000001 /* PBXContainerItemProxy */;
+		};
+		7002AA0000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4002AA0000000000000001 /* Pastille */;
+			targetProxy = 7003AA0000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -189,6 +265,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 4000AA0000000000000001;
 			remoteInfo = Marge;
+		};
+		7003AA0000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1000AA0000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4002AA0000000000000001;
+			remoteInfo = Pastille;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -348,6 +431,54 @@
 			};
 			name = Release;
 		};
+		6031AA0000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Pastille-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Marge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.gphparent.Marge.Pastille;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		6032AA0000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Pastille-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Marge;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ca.gphparent.Marge.Pastille;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = targeted;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -374,6 +505,15 @@
 			buildConfigurations = (
 				6021AA0000000000000001 /* Debug */,
 				6022AA0000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6030AA0000000000000001 /* Build configuration list for PBXNativeTarget "Pastille" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6031AA0000000000000001 /* Debug */,
+				6032AA0000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

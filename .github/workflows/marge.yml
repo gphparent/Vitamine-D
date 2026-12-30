@@ -120,6 +120,11 @@ jobs:
           python3 Tools/enregistrer-identifiant.py \
             "$RUNNER_TEMP/private_keys/AuthKey_$ASC_KEY_ID.p8" \
             "$ASC_KEY_ID" "$ASC_ISSUER_ID" ca.gphparent.Marge "Marge"
+          # La pastille de l'ecran d'accueil est un paquet a part, loge dans
+          # l'appli : il lui faut son propre identifiant.
+          python3 Tools/enregistrer-identifiant.py \
+            "$RUNNER_TEMP/private_keys/AuthKey_$ASC_KEY_ID.p8" \
+            "$ASC_KEY_ID" "$ASC_ISSUER_ID" ca.gphparent.Marge.Pastille "Marge Pastille"
 
       - name: Eprouver les identifiants aupres d'Apple
         run: |
