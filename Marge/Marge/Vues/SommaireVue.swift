@@ -7,6 +7,10 @@ struct SommaireVue: View {
     let seance: Seance
     @Environment(\.dismiss) private var fermer
 
+    /// Part d'une section a partir de laquelle elle compte comme ecoutee :
+    /// quelques secondes sautees ne la decochent pas.
+    private static let seuil = 0.9
+
     var body: some View {
         NavigationStack {
             Group {
@@ -46,10 +50,17 @@ struct SommaireVue: View {
                         .swipeActions {
                             Button("Retirer", role: .destructive) { seance.retirer(chapitre) }
                         }
+                        .swipeActions(edge: .leading) {
+                            let fini = seance.part(entendueDuChapitre: indice) >= SommaireVue.seuil
+                            Button(fini ? "Non écouté" : "Écouté") {
+                                seance.marquer(chapitre: indice, entendu: !fini)
+                            }
+                            .tint(Color.accentColor)
+                        }
                         .id(chapitre.id)
                     }
                 } footer: {
-                    Text("Glisse un titre vers la gauche pour le retirer du sommaire. Pour en ajouter un, touche un passage dans l'onglet Texte.")
+                    Text("Une section est cochée quand tu l'as réellement écoutée, peu importe l'ordre. Glisse un titre vers la droite pour le cocher ou le décocher à la main, vers la gauche pour le retirer du sommaire. Pour en ajouter un, touche un passage dans l'onglet Texte.")
                 }
             }
             .listStyle(.plain)
@@ -61,16 +72,21 @@ struct SommaireVue: View {
 
     private func rangee(_ indice: Int, _ chapitre: Chapitre, courant: Bool) -> some View {
         let fin = seance.fin(duChapitre: indice)
-        let fini = seance.position >= fin
+        let part = seance.part(entendueDuChapitre: indice)
+        let fini = part >= SommaireVue.seuil
+        let entame = !fini && part >= 0.05
         let notes = seance.livre.notes.filter { $0.debut >= chapitre.debut && $0.debut < fin }.count
         let minutes = max(1, Int((seance.duree(de: chapitre.debut, a: fin) / 60).rounded()))
         var detail = "≈ \(minutes) min"
+        if entame { detail += " · \(Int(part * 100)) % écouté" }
         if notes > 0 { detail += " · \(notes) note\(notes > 1 ? "s" : "")" }
+        let symbole = courant ? "speaker.wave.2.fill"
+            : (fini ? "checkmark.circle.fill" : (entame ? "circle.lefthalf.filled" : "circle"))
 
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: courant ? "speaker.wave.2.fill" : (fini ? "checkmark.circle.fill" : "circle"))
+            Image(systemName: symbole)
                 .font(.footnote)
-                .foregroundStyle(courant || fini ? Color.accentColor : Color.secondary.opacity(0.5))
+                .foregroundStyle(courant || fini || entame ? Color.accentColor : Color.secondary.opacity(0.5))
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapitre.titre)

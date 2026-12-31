@@ -16,7 +16,7 @@ Application iPhone pour écouter un livre à partir de son PDF et **dicter des n
 
 Un texte continu se perd vite, surtout quand on veut y revenir.
 
-- **Le sommaire.** Marge repère les titres du texte — « Chapitre 3 », « II. Réponse », une ligne courte isolée dans un fichier texte — et en fait un sommaire : ce qui est écouté, où l'on en est, la durée de chaque section et le nombre de notes qu'elle porte. Toucher un titre y reprend la lecture. Dans un PDF, dont les lignes sont coupées au hasard, seuls les titres qui s'annoncent clairement sont retenus.
+- **Le sommaire.** Marge repère les titres du texte — « Chapitre 3 », « II. Réponse », une ligne courte isolée dans un fichier texte — et en fait un sommaire : ce qui est écouté, où l'on en est, la durée de chaque section et le nombre de notes qu'elle porte. Toucher un titre y reprend la lecture. Une section n'est cochée que si elle a réellement été écoutée : on peut commencer par la fin sans que le début passe pour entendu, et l'avancement comme le temps restant comptent de la même façon. Dans un PDF, dont les lignes sont coupées au hasard, seuls les titres qui s'annoncent clairement sont retenus.
 - **Ses propres repères.** Là où le texte n'a pas de titre, toucher un passage puis « Commencer une section ici ». Un titre repéré à tort se retire en le glissant vers la gauche.
 - **Dans le texte**, les titres se détachent ; dans la barre de lecture, la section en cours est toujours affichée ; les touches « piste suivante / précédente » des écouteurs et de l'auto passent d'une section à l'autre.
 - **Les notes** sont rangées sous le titre où elles ont été prises, à l'écran comme dans l'export Markdown.

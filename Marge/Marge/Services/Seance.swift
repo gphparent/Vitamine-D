@@ -59,6 +59,8 @@ final class Seance {
     private var index: IndexLivre?
     private var reperageEnCours = false
     private var dernierReperage = -1000.0
+    /// Ou en etait l'ecoute au dernier battement, dans l'unite de `entendu`.
+    private var dernierPoint: Double?
 
     init(livre: Livre, stocke: TexteStocke, magasin: Magasin, habitudes: Habitudes) {
         self.livre = livre
@@ -75,6 +77,12 @@ final class Seance {
                                         ecartes: livre.titresEcartes ?? [])
         self.position = min(livre.position, texte.longueur)
         self.livre.indice = min(livre.indice, max(0, nombreDePistes - 1))
+        // Un livre d'avant le suivi : tout ce qui precede l'arret est tenu
+        // pour ecoute, comme l'appli le montrait jusque-la.
+        if self.livre.entendu == nil {
+            let acquis = livre.mode == .narration ? Double(self.position) : self.livre.tempsGlobal
+            self.livre.entendu = Plages(0..<max(0, acquis))
+        }
         // Un livre deja entame ne fete pas apres coup les quarts deja passes.
         if self.livre.palier == nil { self.livre.palier = min(4, Int(avancement * 4)) }
 
@@ -183,6 +191,8 @@ final class Seance {
         if livre.mode == .narration {
             // Un passage sans texte lisible (page blanche, image) n'a pas de son.
             while let duree = livre.durees[livre.indice], duree <= 0, livre.indice < passages.count - 1 {
+                let muet = passages[livre.indice]
+                retenir(Double(muet.lowerBound)..<Double(muet.upperBound))
                 livre.indice += 1
                 livre.temps = 0
             }
@@ -216,6 +226,7 @@ final class Seance {
         }
         enAttente = false
         dernierBattement = Date()
+        dernierPoint = point
         lecteur.playImmediately(atRate: livre.vitesse)
         annoncer()
     }
@@ -240,6 +251,7 @@ final class Seance {
               pisteChargee == livre.indice else { return }
         livre.temps = secondes
         position = positionCalculee()
+        noter(point)
         battements += 1
         // Le temps d'ecoute se compte a l'horloge, pas au compteur du fichier :
         // vingt minutes a vitesse double restent vingt minutes.
@@ -264,6 +276,10 @@ final class Seance {
     }
 
     private func avancer() {
+        // La piste est allee au bout : ses dernieres fractions de seconde
+        // comptent aussi.
+        let bout = livre.mode == .narration ? Double(texte.longueur) : livre.dureeTotale
+        noter(livre.indice < nombreDePistes - 1 ? finDePisteCourante : bout)
         guard livre.indice < nombreDePistes - 1 else {
             pause()
             return
@@ -273,6 +289,84 @@ final class Seance {
         position = positionCalculee()
         if enLecture { jouer() }
     }
+
+    // MARK: - Ce qui est entendu
+
+    /// L'endroit ou l'on est, dans l'unite de `entendu`.
+    private var point: Double {
+        livre.mode == .narration ? Double(positionCalculee()) : livre.tempsGlobal
+    }
+
+    private var finDePisteCourante: Double {
+        switch livre.mode {
+        case .narration:
+            return passages.indices.contains(livre.indice) ? Double(passages[livre.indice].upperBound) : point
+        case .enregistrement:
+            return livre.pistes.prefix(livre.indice + 1).reduce(0) { $0 + $1.duree }
+        }
+    }
+
+    /// Un blanc entre deux passages ou quelques secondes ne font pas un trou.
+    private var tolerance: Double { livre.mode == .narration ? 200 : 5 }
+
+    private func retenir(_ plage: Range<Double>) {
+        var plages = livre.entendu ?? Plages()
+        plages.ajouter(plage, tolerance: tolerance)
+        livre.entendu = plages
+    }
+
+    /// Retient ce qui vient d'etre entendu depuis le dernier battement. Un
+    /// ecart plus grand que ce que la voix a pu dire dans l'intervalle n'est
+    /// pas de l'ecoute : c'est un deplacement.
+    private func noter(_ nouveau: Double) {
+        defer { dernierPoint = nouveau }
+        guard let depuis = dernierPoint, nouveau > depuis else { return }
+        let ecoule = min(30, max(0, Date().timeIntervalSince(dernierBattement)))
+        // Unites parcourues par seconde : des secondes pour un enregistrement,
+        // des caracteres pour une narration.
+        var allure = Double(max(0.5, livre.vitesse))
+        if livre.mode == .narration {
+            let duree = livre.durees[livre.indice] ?? 0
+            let taille = passages.indices.contains(livre.indice) ? Double(passages[livre.indice].count) : 0
+            allure *= duree > 0 && taille > 0 ? taille / duree : 20
+        }
+        guard nouveau - depuis <= (ecoule + 1) * allure else { return }
+        retenir(depuis..<nouveau)
+    }
+
+    /// La part de ce chapitre reellement entendue, de 0 a 1.
+    func part(entendueDuChapitre indice: Int) -> Double {
+        guard chapitres.indices.contains(indice) else { return 0 }
+        return livre.entendu?.part(de: etendue(duChapitre: indice)) ?? 0
+    }
+
+    /// Coche ou decoche un chapitre a la main : lu sur papier, ou a reecouter.
+    func marquer(chapitre indice: Int, entendu: Bool) {
+        guard chapitres.indices.contains(indice) else { return }
+        let plage = etendue(duChapitre: indice)
+        if entendu {
+            retenir(plage)
+        } else {
+            var plages = livre.entendu ?? Plages()
+            plages.retirer(plage)
+            livre.entendu = plages
+        }
+        sauver()
+    }
+
+    private func etendue(duChapitre indice: Int) -> Range<Double> {
+        let debut = chapitres[indice].debut
+        let terme = max(debut, Plan.fin(chapitres, indice, longueur: texte.longueur))
+        switch livre.mode {
+        case .narration:
+            return Double(debut)..<Double(terme)
+        case .enregistrement:
+            let depart = reperes.temps(a: debut)
+            return depart..<max(depart, reperes.temps(a: terme))
+        }
+    }
+
+    // MARK: - Deplacements
 
     private func deplacer(indice: Int, temps: Double) {
         livre.indice = max(0, min(indice, nombreDePistes - 1))
@@ -340,11 +434,12 @@ final class Seance {
     /// Temps d'ecoute qu'il reste, a la vitesse choisie.
     var reste: Double {
         let vitesse = Double(max(0.5, livre.vitesse))
+        let acquis = livre.entendu?.total ?? 0
         switch livre.mode {
         case .enregistrement:
-            return max(0, livre.dureeTotale - livre.tempsGlobal) / vitesse
+            return max(0, livre.dureeTotale - acquis) / vitesse
         case .narration:
-            return Double(max(0, texte.longueur - position)) / debit / vitesse
+            return max(0, Double(texte.longueur) - acquis) / debit / vitesse
         }
     }
 
@@ -454,10 +549,10 @@ final class Seance {
         if !enLecture { jouer() }
     }
 
-    private var avancement: Double {
-        livre.mode == .narration
-            ? (texte.longueur > 0 ? Double(position) / Double(texte.longueur) : 0)
-            : livre.avancement
+    /// La part du livre reellement ecoutee.
+    var avancement: Double {
+        let total = livre.mode == .narration ? Double(texte.longueur) : livre.dureeTotale
+        return total > 0 ? min(1, (livre.entendu?.total ?? 0) / total) : 0
     }
 
     private func feterLePalier() {

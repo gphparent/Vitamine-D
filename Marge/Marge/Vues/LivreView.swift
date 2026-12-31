@@ -315,11 +315,7 @@ private struct BarreLecture: View {
         .background(.bar)
     }
 
-    private var avancement: Double {
-        seance.livre.mode == .narration && seance.texte.longueur > 0
-            ? Double(seance.position) / Double(seance.texte.longueur)
-            : seance.livre.avancement
-    }
+    private var avancement: Double { seance.avancement }
 
     private var etat: String {
         if seance.enAttente { return "Mise en voix du passage…" }

@@ -82,18 +82,30 @@ struct Livre: Codable, Identifiable, Equatable {
     /// Vrai pour un livre qui ne compte pas dans le plan d'echeance.
     var horsPlan: Bool?
 
+    /// Ce qui a reellement ete entendu : positions du texte pour une
+    /// narration, secondes pour un enregistrement. Optionnel comme le reste.
+    var entendu: Plages?
+
     /// Faux pour un livre ajoute a partir d'un fichier texte : il n'a ni
     /// pages ni PDF, et tout ce qui les montre s'efface.
     var aDesPages: Bool { nombrePages > 0 }
 
+    /// La taille du livre dans l'unite de `entendu` : longueur du texte pour
+    /// une narration, duree pour un enregistrement.
+    var etendue: Double {
+        mode == .narration ? Double(longueurTexte) : dureeTotale
+    }
+
+    /// Ce qui est entendu, dans la meme unite. Un livre d'avant le suivi est
+    /// tenu pour ecoute du debut jusqu'a l'endroit ou l'on s'est arrete.
+    var acquis: Double {
+        entendu?.total ?? (mode == .narration ? Double(position) : tempsGlobal)
+    }
+
+    /// La part du livre reellement ecoutee, quel que soit l'ordre.
     var avancement: Double {
-        switch mode {
-        case .narration:
-            return longueurTexte > 0 ? Double(position) / Double(longueurTexte) : 0
-        case .enregistrement:
-            let total = pistes.reduce(0) { $0 + $1.duree }
-            return total > 0 ? tempsGlobal / total : 0
-        }
+        let total = etendue
+        return total > 0 ? min(1, acquis / total) : 0
     }
 
     /// Temps ecoule depuis le debut de la premiere piste.
@@ -107,11 +119,12 @@ struct Livre: Codable, Identifiable, Equatable {
     /// enregistrement, au debit d'une lecture posee pour une narration.
     var resteEstime: Double {
         let allure = Double(max(0.5, vitesse))
+        let manque = max(0, etendue - acquis)
         switch mode {
         case .enregistrement:
-            return max(0, dureeTotale - tempsGlobal) / allure
+            return manque / allure
         case .narration:
-            return Double(max(0, longueurTexte - position)) / 15 / allure
+            return manque / 15 / allure
         }
     }
 
